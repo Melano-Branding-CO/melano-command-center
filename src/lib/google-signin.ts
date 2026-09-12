@@ -1,13 +1,12 @@
-import { supabase } from "@/integrations/supabase/client";
+import { lovable } from "@/integrations/lovable/index";
 
 const NEXT_KEY = "melano:auth:next";
 
 /**
- * Google sign-in mediante Supabase Auth canónico.
+ * Google sign-in a través del proveedor administrado de Lovable Cloud.
  *
- * Google vuelve al callback del proyecto Supabase y Supabase redirige después
- * a /auth en el mismo origen. El destino final se guarda aparte para evitar
- * usar una ruta protegida como callback del proveedor.
+ * El destino se guarda aparte y se aplica recién cuando la sesión de Supabase
+ * está confirmada, nunca como redirect_uri hacia una ruta protegida.
  */
 export async function signInWithGoogle(next?: string): Promise<{ error: Error | null }> {
   const target = next && /^\/(?!\/)/.test(next) ? next : "/command";
@@ -18,15 +17,13 @@ export async function signInWithGoogle(next?: string): Promise<{ error: Error | 
     // sessionStorage puede no estar disponible; el fallback es /command.
   }
 
-  const { error } = await supabase.auth.signInWithOAuth({
-    provider: "google",
-    options: {
-      redirectTo: `${window.location.origin}/auth`,
-      queryParams: { prompt: "select_account" },
-    },
+  const result = await lovable.auth.signInWithOAuth("google", {
+    redirect_uri: `${window.location.origin}/auth`,
+    extraParams: { prompt: "select_account" },
   });
 
-  return { error };
+  if (result.error) return { error: result.error };
+  return { error: null };
 }
 
 export function takePostLoginTarget(): string {
