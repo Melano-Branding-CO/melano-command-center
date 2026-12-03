@@ -131,7 +131,7 @@ function AgentDetail() {
   const run = useServerFn(runAgentNow);
 
   async function execute() {
-    if (!org?.id) return;
+    if (!org?.id || !aiStatus?.configured) return;
     setBusy(true);
     try {
       await run({ data: { agentId, organizationId: org.id } });

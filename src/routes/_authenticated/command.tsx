@@ -130,7 +130,7 @@ function CommandCenter() {
   })();
 
   async function onRunMeeting() {
-    if (!org?.id) return;
+    if (!org?.id || !aiStatus?.configured) return;
     setBusy(true);
     try {
       const res = await runMeeting({ data: { organizationId: org.id } });

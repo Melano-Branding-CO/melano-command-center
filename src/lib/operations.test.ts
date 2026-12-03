@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   assertAgentScope,
   assertOperationRole,
+  aiBalanceStatus,
   aiConfiguration,
   checked,
 } from "./operational-guards.ts";
@@ -103,6 +104,18 @@ test("missing AI configuration makes zero network calls and cannot imply verifie
   await assert.rejects(requestAiCompletion("", "", undefined, fetcher), /BLOQUEO/);
   assert.equal(calls, 0);
   assert.deepEqual(aiConfiguration(true).verified, false);
+});
+
+test("AI balance never turns credential presence or unrelated errors into available credit", () => {
+  assert.equal(aiBalanceStatus([]).state, "UNKNOWN");
+  assert.equal(aiBalanceStatus(["BLOQUEO · HTTP 401: credencial rechazada"]).state, "UNKNOWN");
+  assert.equal(aiBalanceStatus(["BLOQUEO · HTTP 402: sin saldo de IA"]).state, "BLOCKED");
+  assert.equal(aiBalanceStatus(["Sin créditos de IA disponibles."]).state, "BLOCKED");
+  assert.equal(
+    aiBalanceStatus(["BLOQUEO · HTTP 401: credencial rechazada", "BLOQUEO · HTTP 402: sin saldo"])
+      .state,
+    "UNKNOWN",
+  );
 });
 
 test("AI rejects 401/402/429 without retry or provider detail leakage", async () => {

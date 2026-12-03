@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { generateOperationalPriorities, getAiStatus } from "@/lib/melano.functions";
 import { useMyRole } from "@/lib/melano";
@@ -25,12 +26,15 @@ export function AiStatusNotice({ organizationId }: { organizationId: string | un
       ? "Comprobando configuración de IA…"
       : data?.reason;
   return (
-    <p
+    <div
       role="status"
-      className="mb-4 rounded-md border border-border p-3 text-sm text-muted-foreground"
+      className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-sm text-muted-foreground"
     >
-      {message}
-    </p>
+      <p>{message}</p>
+      <Link to="/settings" className="text-xs text-foreground hover:underline">
+        Ver diagnóstico de IA
+      </Link>
+    </div>
   );
 }
 

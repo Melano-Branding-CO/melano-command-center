@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PageHeader, Panel } from "@/components/melano/shell";
+import { AiSettingsPanel } from "@/components/melano/ai-settings";
 import { AUTONOMY_LEVELS, useMyRole, useOrg } from "@/lib/melano";
 import { clearDemoData, setAutonomyLevel } from "@/lib/melano.functions";
 
@@ -15,6 +16,8 @@ export const Route = createFileRoute("/_authenticated/settings")({
       { name: "description", content: "Nivel de autonomía, rol y limpieza de datos demo." },
       { property: "og:title", content: "Settings — MELANO INC" },
       { property: "og:description", content: "Configuración del sistema autónomo de MELANO INC." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -61,6 +64,7 @@ function SettingsPage() {
     <>
       <PageHeader title="Settings" subtitle={`Organización: ${org?.name ?? "—"} · Rol: ${role ?? "—"}`} />
       <div className="grid gap-4 lg:grid-cols-2">
+        <AiSettingsPanel organizationId={org?.id} />
         <Panel title="Nivel de autonomía">
           <div className="grid gap-2">
             {Object.entries(AUTONOMY_LEVELS).map(([level, label]) => {

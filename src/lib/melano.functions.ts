@@ -1,6 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { assertAgentScope, assertOperationRole, checked } from "./operational-guards";
+import {
+  aiBalanceStatus,
+  assertAgentScope,
+  assertOperationRole,
+  checked,
+} from "./operational-guards";
 
 export const getAiStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -20,6 +25,61 @@ export const getAiStatus = createServerFn({ method: "GET" })
     if (!member) throw new Error("DENIED: organización no autorizada");
     const { getAiConfiguration } = await import("./ai-status.server");
     return getAiConfiguration();
+  });
+
+export const getAiDiagnostics = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { organizationId: string }) => {
+    if (!input?.organizationId) throw new Error("organizationId requerido");
+    return input;
+  })
+  .handler(async ({ data, context }) => {
+    const { data: member } = await checked(
+      context.supabase
+        .from("organization_members")
+        .select("role")
+        .eq("organization_id", data.organizationId)
+        .eq("user_id", context.userId)
+        .maybeSingle(),
+    );
+    if (!member) throw new Error("DENIED: organización no autorizada");
+
+    const [{ data: runs }, { data: agents }] = await Promise.all([
+      checked(
+        context.supabase
+          .from("agent_runs")
+          .select("id,agent_id,error,started_at,trace_id")
+          .eq("organization_id", data.organizationId)
+          .eq("status", "FAILED")
+          .not("error", "is", null)
+          .order("started_at", { ascending: false })
+          .limit(8),
+      ),
+      checked(
+        context.supabase
+          .from("agents")
+          .select("id,code,name")
+          .eq("organization_id", data.organizationId),
+      ),
+    ]);
+    const agentNames = new Map(
+      (agents ?? []).map((agent) => [agent.id, { code: agent.code, name: agent.name }]),
+    );
+    const recentErrors = (runs ?? []).map((run) => ({
+      id: run.id,
+      agent_id: run.agent_id,
+      agent: run.agent_id ? (agentNames.get(run.agent_id) ?? null) : null,
+      error: run.error ?? "Error sin detalle",
+      started_at: run.started_at,
+      trace_id: run.trace_id,
+    }));
+    const { getAiConfiguration } = await import("./ai-status.server");
+    return {
+      ...getAiConfiguration(),
+      checked_at: new Date().toISOString(),
+      balance: aiBalanceStatus(recentErrors.map((run) => run.error)),
+      recent_errors: recentErrors,
+    };
   });
 
 export const generateOperationalPriorities = createServerFn({ method: "POST" })

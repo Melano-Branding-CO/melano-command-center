@@ -37,6 +37,22 @@ export function assertAiConfiguration(hasCredential: boolean) {
   if (!hasCredential) throw new Error(aiConfiguration(false).reason);
 }
 
+export function aiBalanceStatus(recentErrors: string[]) {
+  const latest = recentErrors[0] ?? "";
+  const exhausted = latest.includes("HTTP 402") || /sin cr[eé]ditos de ia/i.test(latest);
+  return exhausted
+    ? {
+        state: "BLOCKED" as const,
+        label: "Sin créditos en el último error registrado",
+        detail: "Es evidencia histórica del proveedor, no una consulta de saldo en tiempo real.",
+      }
+    : {
+        state: "UNKNOWN" as const,
+        label: "SIN DATOS",
+        detail: "El saldo no está verificado; tener credenciales no acredita saldo disponible.",
+      };
+}
+
 export function aiHttpError(status: number) {
   if (status === 401)
     return "BLOQUEO · HTTP 401: credencial de IA rechazada; revisar configuración. Sin reintento automático.";

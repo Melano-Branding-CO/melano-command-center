@@ -21,6 +21,10 @@
 - [ ] Publicar desde una sesión autorizada de Lovable y verificar login, rutas, recarga, tareas/audit y seguimiento con datos autorizados.
 - [ ] Certificar una ejecución real de IA con credenciales/saldo y la conexión real de n8n. Estado global RED.
 
+## Diagnóstico de IA 03/12/2026
+- [x] Agregar en /settings credenciales, saldo histórico/no verificado y últimos errores por organización; agentes y reunión bloqueados en cliente y servidor sin configuración. 19/19 pruebas y build OK, sin ejecutar IA.
+- [ ] Verificar el diagnóstico renderizado con una membresía autorizada: la identidad disponible no tiene organization_members; se comprobó el estado sin acceso, sin errores de consola ni carga indefinida.
+
 ## Gate de producción 28/11/2026
 - [x] Suite con loader tsx: 18/18 pruebas; compilación automática OK; health local HTTP 200 con database ok. Revisión básica de seguridad sin hallazgos; no incluye revisión profunda de código.
 - [x] Verificar /command, /revenue y /today con identidad autorizada (01/12/2026): validado en vista previa local con melanobruno@gmail.com (CEO en MELANO INC). Datos reales verificados (0 activos / 2 prospectos sin próxima acción, 300 leads, 12 agentes en ERROR histórico, bloqueo explícito de IA sin credenciales, recarga, vista móvil sin desborde y cierre de sesión con redirección a /auth). Sin escrituras en datos reales ni ejecución de IA/n8n/mensajes/cobros.
