@@ -6,16 +6,17 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PageHeader, Panel } from "@/components/melano/shell";
 import { AiSettingsPanel } from "@/components/melano/ai-settings";
+import { MembershipSettings } from "@/components/melano/membership-settings";
 import { AUTONOMY_LEVELS, useMyRole, useOrg } from "@/lib/melano";
 import { clearDemoData, setAutonomyLevel } from "@/lib/melano.functions";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
     meta: [
-      { title: "Settings — MELANO INC" },
-      { name: "description", content: "Nivel de autonomía, rol y limpieza de datos demo." },
-      { property: "og:title", content: "Settings — MELANO INC" },
-      { property: "og:description", content: "Configuración del sistema autónomo de MELANO INC." },
+      { title: "Ajustes y membresías — MELANO INC" },
+      { name: "description", content: "Membresías por organización, roles, diagnóstico de IA y configuración de MELANO INC." },
+      { property: "og:title", content: "Ajustes y membresías — MELANO INC" },
+      { property: "og:description", content: "Gestión autorizada de miembros y roles por organización en MELANO INC." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
@@ -62,7 +63,7 @@ function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" subtitle={`Organización: ${org?.name ?? "—"} · Rol: ${role ?? "—"}`} />
+      <PageHeader title="Ajustes" subtitle={`Organización: ${org?.name ?? "—"} · Rol: ${role ?? "—"}`} />
       <div className="grid gap-4 lg:grid-cols-2">
         <AiSettingsPanel organizationId={org?.id} />
         <Panel title="Nivel de autonomía">
@@ -94,6 +95,7 @@ function SettingsPage() {
           </Button>
         </Panel>
       </div>
+      <MembershipSettings />
     </>
   );
 }

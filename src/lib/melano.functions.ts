@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { assertMembershipAdmin, assertMembershipTarget, validateMembershipRole } from "./membership-policy";
 import {
   aiBalanceStatus,
   assertAgentScope,
@@ -412,32 +413,39 @@ export const updateMemberRole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { organizationId: string; userId: string; role: string }) => {
     if (!input?.organizationId || !input?.userId) throw new Error("Parámetros inválidos");
-    if (!["CEO", "ADMIN", "OPERATOR", "VIEWER", "AGENT"].includes(input.role)) {
-      throw new Error("Rol inválido");
-    }
-    return input;
+    return { ...input, role: validateMembershipRole(input.role) };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context, data.organizationId);
-    if (data.userId === context.userId) throw new Error("No podés cambiar tu propio rol");
+    const { data: actor } = await checked(context.supabase.from("organization_members")
+      .select("role").eq("organization_id", data.organizationId)
+      .eq("user_id", context.userId).maybeSingle());
+    assertMembershipAdmin(actor?.role);
+    assertMembershipTarget(context.userId, data.userId, true);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin
+    const { data: target } = await checked(supabaseAdmin.from("organization_members")
+      .select("role").eq("organization_id", data.organizationId)
+      .eq("user_id", data.userId).maybeSingle());
+    assertMembershipTarget(context.userId, data.userId, !!target);
+    if (!target || target.role === data.role) return { ok: true };
+    const { data: updated } = await checked(supabaseAdmin
       .from("organization_members")
-      .update({ role: data.role as never })
+      .update({ role: data.role })
       .eq("organization_id", data.organizationId)
-      .eq("user_id", data.userId);
-    if (error) throw new Error(error.message);
+      .eq("user_id", data.userId)
+      .eq("role", target.role)
+      .select("id").maybeSingle());
+    if (!updated) throw new Error("La membresía cambió; recargá antes de volver a guardar");
 
-    await context.supabase.from("activity_logs").insert({
+    await checked(context.supabase.from("activity_logs").insert({
       organization_id: data.organizationId,
       actor_type: "human",
       actor_user: context.userId,
       action: "org.member_role_updated",
       entity_type: "organization_member",
       entity_id: null,
-      detail: { user_id: data.userId, role: data.role },
-    });
+      detail: { user_id: data.userId, previous_role: target.role, role: data.role },
+    }));
     return { ok: true };
   });
 

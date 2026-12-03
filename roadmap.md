@@ -1,5 +1,8 @@
 # Roadmap
 
+## Membresías en Ajustes
+- [ ] Mostrar organizaciones autorizadas y miembros, con cambios de rol confirmados para CEO/ADMIN; verificar permisos, pruebas y pantalla sin modificar accesos reales.
+
 - [x] Reparar vínculo de configuración y migrar Google al acceso gestionado antes de publicar.
 - [ ] Confirmar entrada completa con Google: requiere seleccionar una cuenta real de Google.
 - [x] Confirmar invitación vigente en Clientes → /publico con tarea asignada y aislamiento de cuentas (25/11/2026).

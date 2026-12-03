@@ -18,3 +18,8 @@
 
 - Aggregate lead charts through the pure lead-summary module and render the same filtered organization-scoped rows as the list, so analytics never require broader data access or diverge from visible records.
 - Use node:test and node:assert for lightweight TypeScript logic tests, so tests stay compatible with the project's existing Node type declarations.
+
+## Membership directory
+
+- Resolve organization choices from the authenticated user's memberships and authorize directory reads and role changes against the selected organization before privileged access; this prevents cross-organization disclosure and role escalation.
+- Keep membership permission checks in the shared membership-policy module and require confirmation for role changes; this keeps Settings and Administration aligned without changing managed authentication or RLS.
