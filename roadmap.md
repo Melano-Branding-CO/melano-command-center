@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Membresías en Ajustes
-- [ ] Mostrar organizaciones autorizadas y miembros, con cambios de rol confirmados para CEO/ADMIN; verificar permisos, pruebas y pantalla sin modificar accesos reales.
+- [x] Mostrar organizaciones autorizadas y miembros, con cambios de rol confirmados para CEO/ADMIN; verificado en vista previa local con cuentas de prueba temporales (ADMIN y VIEWER → OPERATOR con confirmación, recarga, auditoría y reflejo de rol en /command) sin modificar accesos reales (05/12/2026).
 
 - [x] Reparar vínculo de configuración y migrar Google al acceso gestionado antes de publicar.
 - [ ] Confirmar entrada completa con Google: requiere seleccionar una cuenta real de Google.
@@ -26,7 +26,7 @@
 
 ## Diagnóstico de IA 03/12/2026
 - [x] Agregar en /settings credenciales, saldo histórico/no verificado y últimos errores por organización; agentes y reunión bloqueados en cliente y servidor sin configuración. 19/19 pruebas y build OK, sin ejecutar IA.
-- [ ] Verificar el diagnóstico renderizado con una membresía autorizada: la identidad disponible no tiene organization_members; se comprobó el estado sin acceso, sin errores de consola ni carga indefinida.
+- [x] Verificado el diagnóstico de IA renderizado en /settings con membresía autorizada temporal en MELANO INC (Credenciales: Bloqueadas, Servicio: No verificado, Saldo: SIN DATOS y últimos errores con trace_id) el 05/12/2026.
 
 ## Gate de producción 28/11/2026
 - [x] Suite con loader tsx: 18/18 pruebas; compilación automática OK; health local HTTP 200 con database ok. Revisión básica de seguridad sin hallazgos; no incluye revisión profunda de código.
