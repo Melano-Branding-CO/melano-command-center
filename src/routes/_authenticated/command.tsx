@@ -135,11 +135,11 @@ function CommandCenter() {
     try {
       const res = await runMeeting({ data: { organizationId: org.id } });
       toast.success(`Reunión completada · trace ${res.traceId.slice(0, 8)}`);
-      await qc.invalidateQueries();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo ejecutar la reunión");
     } finally {
       setBusy(false);
+      await qc.invalidateQueries();
     }
   }
 

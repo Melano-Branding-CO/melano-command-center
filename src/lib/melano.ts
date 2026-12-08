@@ -84,11 +84,18 @@ export function useAgents(orgId?: string) {
     queryFn: async (): Promise<Agent[]> => {
       const { data, error } = await supabase
         .from("agents")
-        .select("*")
+        .select("*, agent_runs(started_at)")
         .eq("organization_id", orgId!)
-        .order("sort_order", { ascending: true });
+        .eq("agent_runs.organization_id", orgId!)
+        .order("sort_order", { ascending: true })
+        .order("started_at", { referencedTable: "agent_runs", ascending: false })
+        .limit(1, { referencedTable: "agent_runs" });
       if (error) throw error;
-      return data ?? [];
+      // Older agents only stored the time of their last successful run.
+      return (data ?? []).map(({ agent_runs, ...agent }) => ({
+        ...agent,
+        last_run_at: agent_runs[0]?.started_at ?? agent.last_run_at,
+      }));
     },
   });
 }
