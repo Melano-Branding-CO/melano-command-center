@@ -33,3 +33,7 @@
 - [x] Verificar /command, /revenue y /today con identidad autorizada (01/12/2026): validado en vista previa local con melanobruno@gmail.com (CEO en MELANO INC). Datos reales verificados (0 activos / 2 prospectos sin próxima acción, 300 leads, 12 agentes en ERROR histórico, bloqueo explícito de IA sin credenciales, recarga, vista móvil sin desborde y cierre de sesión con redirección a /auth). Sin escrituras en datos reales ni ejecución de IA/n8n/mensajes/cobros.
 - [x] Solicitar publicación de www.comandcenter.tech el 28/11/2026: publicación programada tras revisión básica sin hallazgos y 18/18 pruebas; no confirma finalización del despliegue.
 - [x] Verificar dominio publicado www.comandcenter.tech (01/12/2026): HTTP 200 en /, /api/public/health ok (database ok, 532 ms), /command sin sesión redirige a /auth, /publico muestra acceso de portal; migración save_meeting_priorities confirmada (anon/authenticated false, service_role true) y 18/18 pruebas en verde. Pendiente: sesión autenticada directa en el dominio publicado (el sandbox solo restaura sesión en localhost) y prueba real de Google OAuth, IA con credenciales/saldo y n8n.
+
+## Credencial de IA 05/12/2026
+- [x] AI_GATEWAY_API_KEY guardada en servidor; /settings muestra Credenciales: Configuradas y /command sin bloqueo (verificado con melanobruno@gmail.com en vista previa). Publicación solicitada.
+- [ ] Certificar una ejecución real de agente (saldo del proveedor no verificado).
