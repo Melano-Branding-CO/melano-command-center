@@ -23,3 +23,9 @@
 
 - Resolve organization choices from the authenticated user's memberships and authorize directory reads and role changes against the selected organization before privileged access; this prevents cross-organization disclosure and role escalation.
 - Keep membership permission checks in the shared membership-policy module and require confirmation for role changes; this keeps Settings and Administration aligned without changing managed authentication or RLS.
+
+## Financial ledger
+
+- Keep settled manual cash movements in financial_entries, restricted to organization CEO/ADMIN by RLS and authenticated mutations; financial records must not inherit broader operational permissions.
+- Store integer minor units and aggregate non-voided movements monthly in a SECURITY INVOKER RPC, separating currencies; keep the pure finance-summary module responsible for margin calculations to avoid AI dependence and floating-point input errors.
+- Financial records are immutable except for confirmed voiding, with transactional trigger-based activity logs; corrections preserve audit history instead of deleting records.

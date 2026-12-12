@@ -509,7 +509,7 @@ Respondé SOLO JSON:
             impact: dec.expected_impact ?? null,
             risk: dec.risk ?? null,
             evidence: { meeting_id: meeting.id },
-            payload: dec as unknown as DbJson,
+            payload: dec as unknown as Exclude<DbJson, null>,
             status: "PENDING" as const,
             trace_id: traceId,
           })

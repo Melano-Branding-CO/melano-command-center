@@ -34,7 +34,7 @@ const NAV = [
   { to: "/leads", label: "Leads · LUXIA", icon: Users },
   { to: "/clientes", label: "Clientes", icon: Users },
   { to: "/today", label: "Today", icon: Sun },
-  { to: "/revenue", label: "Revenue", icon: Wallet },
+  { to: "/revenue", label: "Cobros y gastos", icon: Wallet },
   { to: "/agents", label: "Agents", icon: Bot },
   { to: "/meetings", label: "Meetings", icon: CalendarClock },
   { to: "/decisions", label: "Decisions", icon: GitBranch },

@@ -15,6 +15,20 @@
       "when": 1795848955293,
       "tag": "0001_shared_daily_priority_cap",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797064590072,
+      "tag": "0002_financial_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797064620433,
+      "tag": "0003_financial_totals",
+      "breakpoints": true
     }
   ]
 }

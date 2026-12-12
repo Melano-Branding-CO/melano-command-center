@@ -18,6 +18,7 @@ import {
 import { useOrgRows, useRealtime } from "@/lib/melano-queries";
 import { PriorityEvidence, PriorityOwner } from "@/components/melano/priority-evidence";
 import { RevenueCurrent } from "@/components/melano/revenue-current";
+import { FinanceCurrent } from "@/components/melano/finance-current";
 import {
   AiStatusNotice,
   GeneratePrioritiesButton,
@@ -40,6 +41,8 @@ export const Route = createFileRoute("/_authenticated/command")({
         content: "Estado ejecutivo en vivo del sistema autónomo de MELANO INC.",
       },
       { name: "robots", content: "noindex" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: CommandCenter,
@@ -223,7 +226,11 @@ function CommandCenter() {
           )}
         </Panel>
 
-        <Panel title="Revenue actual">
+        <Panel title="Ingresos, gastos y margen">
+          <FinanceCurrent organizationId={org?.id} timezone={org?.timezone} />
+        </Panel>
+
+        <Panel title="MRR registrado y seguimiento">
           <RevenueCurrent organizationId={org?.id} />
         </Panel>
 

@@ -40,7 +40,7 @@ export function RevenueCurrent({ organizationId }: { organizationId: string | un
         </Link>
       </p>
       <p className="text-xs text-muted-foreground">
-        Cobros, costos, margen y rentabilidad: SIN DATOS.
+        El MRR es una previsión registrada, no un cobro. Consultá los movimientos de caja en Cobros y gastos.
       </p>
     </div>
   );
