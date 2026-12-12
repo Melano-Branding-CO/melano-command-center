@@ -56,7 +56,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  useRealtime(["tasks", "approvals", "agent_runs", "activity_logs"]);
+  useRealtime(["tasks", "approvals", "agents", "agent_runs", "activity_logs"]);
 
   const { data: agents } = useOrgRows<{ status: string; enabled: boolean }>("agents", org?.id, {
     order: "sort_order",
