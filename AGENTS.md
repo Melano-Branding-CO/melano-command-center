@@ -29,3 +29,7 @@
 - Keep settled manual cash movements in financial_entries, restricted to organization CEO/ADMIN by RLS and authenticated mutations; financial records must not inherit broader operational permissions.
 - Store integer minor units and aggregate non-voided movements monthly in a SECURITY INVOKER RPC, separating currencies; keep the pure finance-summary module responsible for margin calculations to avoid AI dependence and floating-point input errors.
 - Financial records are immutable except for confirmed voiding, with transactional trigger-based activity logs; corrections preserve audit history instead of deleting records.
+
+## Executive governance
+
+- Require organization CEO/ADMIN for approval decisions, agent instruction configuration and automation workflow routing in both authenticated handlers and database protections; operators retain execution and pause controls without redefining the actions they execute.

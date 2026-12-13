@@ -67,6 +67,7 @@ function AutomationsPage() {
   const { data: org } = useOrg();
   const { data: role } = useMyRole(org?.id);
   const canOperate = OPERATOR_ROLES.includes(role ?? "");
+  const canConfigure = role === "CEO" || role === "ADMIN";
 
   useRealtime(["automation_rules", "automation_runs"]);
 
@@ -158,6 +159,7 @@ function AutomationsPage() {
                 rule={r}
                 runs={(runs ?? []).filter((x) => x.rule_id === r.id).slice(0, 3)}
                 canOperate={canOperate && !!n8n?.configured}
+                canConfigure={canConfigure}
                 busy={run.isPending || toggle.isPending || save.isPending}
                 onRun={(test) => run.mutate({ ruleId: r.id, test })}
                 onToggle={(enabled) => toggle.mutate({ ruleId: r.id, enabled })}
@@ -175,6 +177,7 @@ function RuleCard({
   rule,
   runs,
   canOperate,
+  canConfigure,
   busy,
   onRun,
   onToggle,
@@ -183,6 +186,7 @@ function RuleCard({
   rule: Rule;
   runs: Run[];
   canOperate: boolean;
+  canConfigure: boolean;
   busy: boolean;
   onRun: (test: boolean) => void;
   onToggle: (enabled: boolean) => void;
@@ -218,13 +222,13 @@ function RuleCard({
           onChange={(e) => setWorkflow(e.target.value)}
           placeholder="path del webhook en n8n"
           className="h-9 max-w-[240px]"
-          disabled={!canOperate || busy}
+          disabled={!canConfigure || busy}
         />
         <Button
           size="sm"
           variant="outline"
           disabled={
-            !canOperate || busy || !workflow || workflow === (rule.n8n_workflow ?? fallbackSlug)
+            !canConfigure || busy || !workflow || workflow === (rule.n8n_workflow ?? fallbackSlug)
           }
           onClick={() => onSave(workflow)}
         >

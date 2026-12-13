@@ -1,5 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { assertGovernanceRole } from "./governance-policy";
+import { z } from "zod";
 import { assertMembershipAdmin, assertMembershipTarget, validateMembershipRole } from "./membership-policy";
 import {
   aiBalanceStatus,
@@ -167,11 +169,20 @@ export const runAgentNow = createServerFn({ method: "POST" })
 
 export const decideApproval = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { approvalId: string; approve: boolean; note?: string }) => {
-    if (!input?.approvalId) throw new Error("approvalId requerido");
-    return input;
-  })
+  .inputValidator((input: { approvalId: string; approve: boolean; note?: string }) =>
+    z.object({ approvalId: z.string().uuid(), approve: z.boolean(), note: z.string().max(2000).optional() }).parse(input),
+  )
   .handler(async ({ data, context }) => {
+    const { data: pending } = await checked(
+      context.supabase.from("approvals").select("organization_id")
+        .eq("id", data.approvalId).eq("status", "PENDING").maybeSingle(),
+    );
+    if (!pending) throw new Error("Aprobación no encontrada o ya resuelta");
+    const { data: member } = await checked(
+      context.supabase.from("organization_members").select("role")
+        .eq("organization_id", pending.organization_id).eq("user_id", context.userId).maybeSingle(),
+    );
+    assertGovernanceRole(member?.role);
     const { data: approval, error } = await context.supabase
       .from("approvals")
       .update({
@@ -181,6 +192,7 @@ export const decideApproval = createServerFn({ method: "POST" })
         decision_note: data.note ?? null,
       })
       .eq("id", data.approvalId)
+      .eq("organization_id", pending.organization_id)
       .eq("status", "PENDING")
       .select("*")
       .maybeSingle();
@@ -188,17 +200,18 @@ export const decideApproval = createServerFn({ method: "POST" })
     if (!approval) throw new Error("Aprobación no encontrada o ya resuelta");
 
     if (approval.decision_id) {
-      await context.supabase
+      await checked(context.supabase
         .from("decisions")
         .update({
           status: data.approve ? "APPROVED" : "REJECTED",
           approved_by: context.userId,
           approved_at: new Date().toISOString(),
         })
-        .eq("id", approval.decision_id);
+        .eq("id", approval.decision_id)
+        .eq("organization_id", approval.organization_id));
     }
 
-    await context.supabase.from("activity_logs").insert({
+    await checked(context.supabase.from("activity_logs").insert({
       organization_id: approval.organization_id,
       actor_type: "human",
       actor_user: context.userId,
@@ -207,7 +220,7 @@ export const decideApproval = createServerFn({ method: "POST" })
       entity_id: approval.id,
       detail: { action: approval.action, note: data.note ?? null },
       trace_id: approval.trace_id,
-    });
+    }));
 
     return { status: approval.status };
   });

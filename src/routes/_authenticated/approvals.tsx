@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PageHeader, Panel, Empty } from "@/components/melano/shell";
 import { StatusBadge } from "@/components/melano/badges";
-import { fmtDate, useOrg } from "@/lib/melano";
+import { fmtDate, useOrg, useMyRole } from "@/lib/melano";
+import { canGovern } from "@/lib/governance-policy";
 import { useOrgRows } from "@/lib/melano-queries";
 import { decideApproval } from "@/lib/melano.functions";
 
@@ -36,6 +37,7 @@ type Approval = {
 
 function ApprovalsPage() {
   const { data: org } = useOrg();
+  const { data: role } = useMyRole(org?.id);
   const { data: approvals, isLoading } = useOrgRows<Approval>("approvals", org?.id, {
     order: "requested_at",
   });
@@ -83,7 +85,7 @@ function ApprovalsPage() {
                   <dd className="text-foreground">{fmtDate(a.requested_at)}</dd>
                 </div>
               </dl>
-              {a.status === "PENDING" ? (
+              {a.status === "PENDING" && canGovern(role) ? (
                 <div className="mt-4 flex gap-2">
                   <Button size="sm" disabled={busy === a.id} onClick={() => act(a.id, true)}>
                     Aprobar

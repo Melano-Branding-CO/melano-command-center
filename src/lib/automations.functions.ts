@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { workflowOutcome } from "./n8n-result";
 import { checked } from "./operational-guards";
+import { assertGovernanceRole } from "./governance-policy";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const OPERATOR_ROLES = ["CEO", "ADMIN", "OPERATOR"];
@@ -186,7 +187,7 @@ export const setAutomationWorkflow = createServerFn({ method: "POST" })
     return { organizationId: input.organizationId, ruleId: input.ruleId, workflow };
   })
   .handler(async ({ data, context }) => {
-    await assertOperator(context as Ctx, data.organizationId);
+    assertGovernanceRole(await assertOperator(context as Ctx, data.organizationId));
     const { error } = await context.supabase
       .from("automation_rules")
       .update({ n8n_workflow: data.workflow, status: "READY", last_error: null })

@@ -1,5 +1,10 @@
 # Roadmap
 
+## Correcciones de seguridad seleccionadas
+- [x] Restringir aprobaciones críticas, instrucciones de agentes y destinos de automatizaciones en servidor y base de datos.
+- [x] Verificar denegación por rol y organización: 16 comprobaciones con OPERATOR y 4 de guardado con CEO en organizaciones temporales; limpieza confirmada y 25 pruebas automatizadas aprobadas (13/12/2026). Sin ejecutar IA/n8n ni modificar accesos reales.
+- [x] Revisar y cerrar únicamente los cinco hallazgos seleccionados; sin publicación.
+
 ## Cobros y gastos sin IA
 - [x] Crear registros financieros por organización con permisos CEO/ADMIN, auditoría y anulación sin borrado.
 - [x] Conectar carga manual e historial en /revenue y cifras de caja del mes en /command, separadas del MRR.
