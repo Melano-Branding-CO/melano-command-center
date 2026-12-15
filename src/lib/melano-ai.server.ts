@@ -1,3 +1,5 @@
+import { gatewayCredential } from "./ai-gateway.server";
+import { notifyMelania } from "./n8n.server";
 // Server-only: orquestación de MELANIA y ejecución de agentes.
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { AI_MODEL as MODEL, requestAiCompletion } from "./ai-gateway.server";
@@ -12,7 +14,7 @@ export type Json = DbJson;
 export type AiResult = { text: string; tokens: number; model: string; ms: number };
 
 async function aiFull(system: string, user: string): Promise<AiResult> {
-  const key = process.env["AI_GATEWAY_API_KEY"] || process.env["VERCEL_OIDC_TOKEN"];
+  const key = gatewayCredential();
   return requestAiCompletion(system, user, key);
 }
 
@@ -294,6 +296,20 @@ export async function runAgentServer(agentId: string, organizationId: string, me
         .eq("id", runId)
         .eq("organization_id", organizationId),
     );
+    // A failed notification must never cause a second paid inference.
+    if (agent.code === "MELANIA" && process.env["MELANIA_N8N_ORG_ID"] === organizationId) {
+      const receipt = await notifyMelania(traceId, runId);
+      try {
+        await checked(db.from("activity_logs").insert({
+          organization_id: organizationId, actor_type: "agent", actor_agent: agentId,
+          action: receipt.confirmed ? "melania.n8n.confirmed" : "melania.n8n.unconfirmed",
+          entity_type: "agent", entity_id: agentId, trace_id: traceId,
+          detail: { run_id: runId, ...receipt },
+        }));
+      } catch {
+        console.error("[melania.n8n] Error al registrar confirmación", traceId);
+      }
+    }
     return { agent, parsed, traceId, runId, tokens: result.tokens };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

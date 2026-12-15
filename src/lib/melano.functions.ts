@@ -574,3 +574,28 @@ export const listAdminData = createServerFn({ method: "POST" })
       me: context.userId,
     };
   });
+
+export const checkMelaniaGateway = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { organizationId: string }) => {
+    if (!input?.organizationId) throw new Error("organizationId requerido");
+    return input;
+  })
+  .handler(async ({ data, context }) => {
+    const { data: member } = await checked(
+      context.supabase
+        .from("organization_members")
+        .select("role")
+        .eq("organization_id", data.organizationId)
+        .eq("user_id", context.userId)
+        .maybeSingle(),
+    );
+    if (!member) throw new Error("DENIED: organización no autorizada");
+    if (!["CEO", "ADMIN"].includes(member.role)) throw new Error("DENIED");
+    const { probeNativeGateway } = await import("./ai-gateway.server");
+    const traceId = crypto.randomUUID();
+    const result = await probeNativeGateway();
+    if (result.text.trim() !== "MELANIA_OK") throw new Error("Prueba de IA sin respuesta válida");
+    console.info("[MELANIA] gateway probe", traceId, result.provider, result.ms);
+    return { traceId, provider: result.provider, ms: result.ms };
+  });
