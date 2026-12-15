@@ -242,3 +242,12 @@ test("synthetic probe never uses business data or Vercel credentials", async () 
   });
   assert.equal(res.text,"MELANIA_OK");
 });
+
+test("provider redirects, transport failures and timeouts stay distinct", async () => {
+  await assert.rejects(probeNativeGateway({LOVABLE_API_KEY:"test"}, async (_,opts)=>{
+    assert.equal(opts?.redirect,"manual");
+    return new Response(null,{status:307});
+  }),/redirección HTTP 307/);
+  await assert.rejects(requestAiCompletion("","","test",async()=>{throw new Error("private");}),/transporte/);
+  await assert.rejects(requestAiCompletion("","","test",async()=>{throw new DOMException("","TimeoutError");}),/25 segundos/);
+});
