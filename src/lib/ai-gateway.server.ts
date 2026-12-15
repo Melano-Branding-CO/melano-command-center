@@ -3,18 +3,33 @@ import { aiHttpError, assertAiConfiguration } from "./operational-guards.ts";
 export const AI_MODEL = "google/gemini-2.5-flash";
 const GATEWAY = "https://ai-gateway.vercel.sh/v1/chat/completions";
 
+export function normalizeToken(raw?: string) {
+  const token = raw?.trim().replace(/^Bearer(?:\s+|$)/i, "").trim();
+  return token && !/\s/.test(token) ? token : undefined;
+}
+
+export function gatewayCredential(env: Record<string, string | undefined> = process.env) {
+  // A rotated key takes precedence during cutover. Never replay rejected requests.
+  for (const name of ["AI_GATEWAY_API_KEY_NEXT", "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN"]) {
+    if (env[name]?.trim()) return normalizeToken(env[name]);
+  }
+  return undefined;
+}
+
 export async function requestAiCompletion(
   system: string,
   user: string,
   credential: string | undefined,
   fetcher: typeof fetch = fetch,
 ) {
+  credential = normalizeToken(credential);
   assertAiConfiguration(Boolean(credential));
   const started = Date.now();
   let response: Response;
   try {
     response = await fetcher(GATEWAY, {
       method: "POST",
+      redirect: "error",
       signal: AbortSignal.timeout(25_000),
       headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" },
       body: JSON.stringify({
