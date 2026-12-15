@@ -16,20 +16,11 @@ export function gatewayCredential(env: Record<string, string | undefined> = proc
   return undefined;
 }
 
-export function activeGateway(env: Record<string, string | undefined> = process.env) {
-  const native = normalizeToken(env["LOVABLE_API_KEY"]);
-  if (native && !env["AI_GATEWAY_API_KEY_NEXT"]?.trim() && env["MELANIA_GATEWAY"] !== "vercel")
-    return { provider: "lovable" as const, key: native };
-  return { provider: "vercel" as const, key: gatewayCredential(env) };
-}
-
-export async function completeWithGateway(system: string, user: string,
-  env: Record<string,string | undefined> = process.env, fetcher: typeof fetch = fetch) {
-  const { provider, key } = activeGateway(env);
-  const endpoint = provider === "lovable"
-    ? "https://ai.gateway.lovable.dev/v1/chat/completions" : GATEWAY;
-  const result = await requestAiCompletion(system, user, key, (_, init) => fetcher(endpoint, init));
-  return { ...result, provider };
+// Fixed probe only. No prompts, metadata or organization records from callers.
+export async function probeNativeGateway(env: Record<string,string | undefined> = process.env, fetcher: typeof fetch = fetch) {
+  const result = await requestAiCompletion("Output the exact user text only.", "MELANIA_OK",
+    env["LOVABLE_API_KEY"], (_, init) => fetcher("https://ai.gateway.lovable.dev/v1/chat/completions", init));
+  return { ...result, provider: "lovable" };
 }
 
 export async function requestAiCompletion(
