@@ -46,7 +46,10 @@ export async function dispatchN8nWorkflow(
   }
   if (!isValidWorkflowSlug(slug)) throw new Error("Workflow inválido");
 
-  const origin = new URL(base).origin; // sólo esquema + host del secreto
+  const endpoint = new URL(base);
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password)
+    throw new Error("BLOQUEO: n8n requiere HTTPS sin credenciales en la URL");
+  const origin = endpoint.origin; // sólo esquema + host del secreto
   const url = `${origin}/webhook${opts.test ? "-test" : ""}/${slug}`;
 
   const controller = new AbortController();
@@ -70,5 +73,24 @@ export async function dispatchN8nWorkflow(
     return { ok: false, status: 0, body: message, url };
   } finally {
     clearTimeout(timeout);
+  }
+}
+
+/** Notification only. Never forward prompts, customer information or model output. */
+export async function notifyMelania(traceId: string, runId: string, send = dispatchN8nWorkflow) {
+  try {
+    const response = await send("melania-run-v1", {
+      event: "melania.run.completed", agent: "MELANIA", trace_id: traceId, run_id: runId,
+    });
+    if (!response.ok || response.status !== 200)
+      return { confirmed: false, http: response.status };
+    const ack = JSON.parse(response.body);
+    const confirmed = ack?.ok === true && ack.status === "success" && !ack.error &&
+      ack.success !== false && ack.trace_id === traceId && ack.run_id === runId &&
+      /^[0-9]{1,30}$/.test(String(ack.executionId)) &&
+      ["number", "string"].includes(typeof ack.executionId);
+    return { confirmed, http: 200, execution_id: confirmed ? String(ack.executionId) : null };
+  } catch {
+    return { confirmed: false, http: null };
   }
 }
