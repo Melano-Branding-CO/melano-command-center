@@ -36,7 +36,7 @@ export async function requestAiCompletion(
   try {
     response = await fetcher(GATEWAY, {
       method: "POST",
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(25_000),
       headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -47,11 +47,12 @@ export async function requestAiCompletion(
         ],
       }),
     });
-  } catch {
-    throw new Error(
-      "BLOQUEO: IA sin respuesta dentro del plazo o error de conexión. Revisá el servicio antes de reintentar.",
-    );
+  } catch (error) {
+    const timeout = error instanceof Error && ["AbortError","TimeoutError"].includes(error.name);
+    throw new Error(timeout ? "BLOQUEO: IA superó los 25 segundos." : "BLOQUEO: fallo de transporte antes de recibir HTTP.");
   }
+  if (response.status >= 300 && response.status < 400)
+    throw new Error("BLOQUEO: redirección HTTP " + response.status + " del proveedor de IA.");
   if (!response.ok) throw new Error(aiHttpError(response.status));
   const body = (await response.json()) as {
     choices?: { message?: { content?: string } }[];
