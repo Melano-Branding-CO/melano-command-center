@@ -230,3 +230,15 @@ test("MELANIA acknowledgement binds run, trace and execution", async () => {
     assert.equal((await check(ack,status)).confirmed,false);
   assert.equal((await notifyMelania("t","r",async () => {throw Error("timeout");})).confirmed,false);
 });
+
+import { probeNativeGateway } from "./ai-gateway.server.ts";
+test("synthetic probe never uses business data or Vercel credentials", async () => {
+  const res = await probeNativeGateway({LOVABLE_API_KEY:"native",AI_GATEWAY_API_KEY:"old"}, async (url,opts)=>{
+    assert.equal(String(url),"https://ai.gateway.lovable.dev/v1/chat/completions");
+    assert.equal(new Headers(opts?.headers).get("authorization"),"Bearer native");
+    assert.deepEqual(JSON.parse(String(opts?.body)).messages.map((m:{content:string})=>m.content),
+      ["Output the exact user text only.", "MELANIA_OK"]);
+    return Response.json({choices:[{message:{content:"MELANIA_OK"}}]});
+  });
+  assert.equal(res.text,"MELANIA_OK");
+});
