@@ -1,0 +1,86 @@
+{
+  "name": "MELANIA · Confirmar ejecución de Command Center",
+  "nodes": [
+    {
+      "id": "dfecfb05-59ab-4839-9add-bcbaa700be8f",
+      "name": "Entrada",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "melania-run-v1",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "7fc395d1-64ce-4d8d-b58d-919a06c1571d"
+    },
+    {
+      "id": "17bc5fd2-57c9-48af-b54c-e49651a2a462",
+      "name": "Diagnostico",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body;\nconst uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;\nif (body?.event !== 'melania.run.completed' || body.agent !== 'MELANIA' ||\n    typeof body.trace_id !== 'string' || !uuid.test(body.trace_id) ||\n    typeof body.run_id !== 'string' || !uuid.test(body.run_id) ||\n    Object.keys(body).length !== 4) {\n  return [{json:{code:400,body:{ok:false,status:'failed'}}}];\n}\nreturn [{json:{code:200,body:{ok:true,status:'success',executionId:String($execution.id),\n trace_id:body.trace_id,run_id:body.run_id}}}];"
+      }
+    },
+    {
+      "id": "78e81a81-0d25-4a70-824e-443aef123124",
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.code }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Entrada": {
+      "main": [
+        [
+          {
+            "node": "Diagnostico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Diagnostico": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "executionTimeout": 18
+  }
+}
