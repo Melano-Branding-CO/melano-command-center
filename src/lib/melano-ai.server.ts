@@ -1,5 +1,5 @@
 import { gatewayCredential } from "./ai-gateway.server";
-import { notifyMelania } from "./n8n.server";
+import { deliverMelania, deliverySeed } from "./melania-delivery.server.ts";
 // Server-only: orquestación de MELANIA y ejecución de agentes.
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { AI_MODEL as MODEL, requestAiCompletion } from "./ai-gateway.server";
@@ -16,10 +16,6 @@ export type AiResult = { text: string; tokens: number; model: string; ms: number
 async function aiFull(system: string, user: string): Promise<AiResult> {
   const key = gatewayCredential();
   return requestAiCompletion(system, user, key);
-}
-
-async function ai(system: string, user: string): Promise<string> {
-  return (await aiFull(system, user)).text;
 }
 
 function parseJson<T>(text: string, fallback: T): T {
@@ -230,6 +226,7 @@ export async function runAgentServer(agentId: string, organizationId: string, me
           input: {
             model: MODEL,
             agent_code: agent.code,
+            ...deliverySeed(agent.code, organizationId),
             system_prompt: systemPrompt,
             user_prompt_preview: userPrompt.slice(0, 2000),
             context_bytes: context.length,
@@ -296,20 +293,7 @@ export async function runAgentServer(agentId: string, organizationId: string, me
         .eq("id", runId)
         .eq("organization_id", organizationId),
     );
-    // A failed notification must never cause a second paid inference.
-    if (agent.code === "MELANIA" && process.env["MELANIA_N8N_ORG_ID"] === organizationId) {
-      const receipt = await notifyMelania(traceId, runId);
-      try {
-        await checked(db.from("activity_logs").insert({
-          organization_id: organizationId, actor_type: "agent", actor_agent: agentId,
-          action: receipt.confirmed ? "melania.n8n.confirmed" : "melania.n8n.unconfirmed",
-          entity_type: "agent", entity_id: agentId, trace_id: traceId,
-          detail: { run_id: runId, ...receipt },
-        }));
-      } catch {
-        console.error("[melania.n8n] Error al registrar confirmación", traceId);
-      }
-    }
+    if (agent.code === "MELANIA") await deliverMelania(db, organizationId, runId);
     return { agent, parsed, traceId, runId, tokens: result.tokens };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -401,6 +385,8 @@ export async function runExecutiveMeetingServer(
   if (agentsError) throw agentsError;
 
   const melania = (agents ?? []).find((a) => a.code === "MELANIA");
+  const notify = process.env["MELANIA_N8N_ORG_ID"] === orgId;
+  if (notify && !melania) throw new Error("BLOQUEO: falta MELANIA habilitada para consolidar");
   const specialists = (agents ?? []).filter((a) => a.code !== "MELANIA");
   if (!specialists.length)
     throw new Error("BLOQUEO: no hay especialistas habilitados para la reunión");
@@ -421,6 +407,7 @@ export async function runExecutiveMeetingServer(
     .throwOnError();
   if (meetingError || !meeting) throw meetingError ?? new Error("No se pudo crear la reunión");
 
+  let consolidationId: string | null = null;
   try {
     const results: { code: string; name: string; output: Record<string, unknown> }[] = [];
     // Stop on the first rejected execution: no fan-out on invalid credentials or exhausted credit.
@@ -458,11 +445,21 @@ Nada de acciones críticas ejecutadas: pagos, producción, borrado de datos, seg
 Respondé SOLO JSON:
 {"summary":"...","brief":[{"statement":"...","kind":"HECHO|SUPUESTO|PENDIENTE|BLOQUEO"}],"contradictions":["..."],"top3":[{"title":"...","why_now":"...","next_action":"...","success_metric":"...","owner_code":"CRO","priority":"P0|P1|P2|P3"}],"decisions":[{"title":"...","description":"...","priority":"P1","risk":"...","expected_impact":"...","confidence":0.7,"requires_approval":false,"category":"growth"}]}`;
 
-    const consolidationText = await ai(
+    if (notify && melania) {
+      const { data: run } = await checked(db.from("agent_runs").insert({
+        organization_id: orgId, agent_id: melania.id, meeting_id: meeting.id,
+        trigger, status: "RUNNING", trace_id: traceId, tools_used: [],
+        input: { model: MODEL, agent_code: melania.code, consolidation: true,
+          ...deliverySeed(melania.code, orgId) },
+      }).select("id").single());
+      if (!run) throw new Error("No se pudo registrar la consolidación");
+      consolidationId = run.id;
+    }
+    const result = await aiFull(
       consolidationSystem,
       `Aportes de los agentes (JSON):\n${JSON.stringify(results).slice(0, 14000)}`,
     );
-    const brief = parseJson<Consolidation | null>(consolidationText, null);
+    const brief = parseJson<Consolidation | null>(result.text, null);
     if (
       !brief ||
       typeof brief.summary !== "string" ||
@@ -533,6 +530,14 @@ Respondé SOLO JSON:
       }
     }
 
+    if (consolidationId) {
+      await db.from("agent_runs").update({
+        status: "SUCCESS", finished_at: new Date().toISOString(),
+        output: brief as unknown as DbJson, tokens: result.tokens,
+        estimated_cost: Number(((result.tokens / 1000) * COST_PER_1K_TOKENS).toFixed(6)),
+      }).eq("organization_id", orgId).eq("id", consolidationId).eq("status", "RUNNING")
+        .select("id").single().throwOnError();
+    }
     await db
       .from("executive_meetings")
       .update({
@@ -542,29 +547,49 @@ Respondé SOLO JSON:
         executive_brief: brief as unknown as DbJson,
       })
       .eq("id", meeting.id)
+      .eq("organization_id", orgId)
+      .eq("status", "RUNNING")
+      .select("id").single()
       .throwOnError();
 
-    await db
-      .from("activity_logs")
-      .insert({
-        organization_id: orgId,
-        actor_type: "agent",
-        actor_agent: melania?.id ?? null,
-        action: "meeting.completed",
-        entity_type: "executive_meeting",
-        entity_id: meeting.id,
-        detail: {
-          participantes: results.length,
-          top3: (brief.top3 ?? []).length,
-          decisiones: (brief.decisions ?? []).length,
-        },
-        trace_id: traceId,
-      })
-      .throwOnError();
+    try {
+      await db
+        .from("activity_logs")
+        .insert({
+          organization_id: orgId,
+          actor_type: "agent",
+          actor_agent: melania?.id ?? null,
+          action: "meeting.completed",
+          entity_type: "executive_meeting",
+          entity_id: meeting.id,
+          detail: {
+            ...(consolidationId ? { run_id: consolidationId } : {}),
+            participantes: results.length,
+            top3: (brief.top3 ?? []).length,
+            decisiones: (brief.decisions ?? []).length,
+          },
+          trace_id: traceId,
+        })
+        .throwOnError();
 
-    return { meetingId: meeting.id, traceId, brief };
+    } catch (error) {
+      if (!consolidationId) throw error;
+      console.error("[meeting.completed] audit failed", traceId, consolidationId);
+    }
+    if (consolidationId) await deliverMelania(db, orgId, consolidationId);
+    return { meetingId: meeting.id, traceId, brief, consolidationId };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    if (consolidationId) {
+      try {
+        await db.from("agent_runs").update({
+          status: "FAILED", finished_at: new Date().toISOString(), error: message,
+        }).eq("organization_id", orgId).eq("id", consolidationId).eq("status", "RUNNING")
+          .throwOnError();
+      } catch {
+        console.error("[meeting.failed] run update failed", traceId, consolidationId);
+      }
+    }
     await db
       .from("executive_meetings")
       .update({
@@ -573,7 +598,9 @@ Respondé SOLO JSON:
         error: message,
       })
       .eq("id", meeting.id)
-      .throwOnError();
+      .eq("organization_id", orgId)
+      .eq("status", "RUNNING")
+      .select("id").single().throwOnError();
     await db
       .from("activity_logs")
       .insert({
