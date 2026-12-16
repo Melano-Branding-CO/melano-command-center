@@ -134,7 +134,19 @@ export const runMeetingNow = createServerFn({ method: "POST" })
       orgId: data.organizationId,
       trigger: "manual",
     });
-    return { meetingId: result.meetingId, traceId: result.traceId };
+    return { meetingId: result.meetingId, traceId: result.traceId, n8n: result.n8n };
+  });
+
+// Recovery is explicit, authenticated, org-scoped and never invokes AI.
+export const retryMelaniaMeetingReceipt = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { organizationId: string; meetingId: string }) =>
+    z.object({ organizationId: z.string().uuid(), meetingId: z.string().uuid() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context, data.organizationId);
+    const { recoverMeetingReceiptServer } = await import("./melania-meeting-receipt.server");
+    return recoverMeetingReceiptServer(data.organizationId, data.meetingId);
   });
 
 export const runAgentNow = createServerFn({ method: "POST" })

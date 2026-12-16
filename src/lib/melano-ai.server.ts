@@ -1,5 +1,7 @@
 import { gatewayCredential } from "./ai-gateway.server";
 import { notifyMelania } from "./n8n.server";
+import { prepareMeetingReceipt, recoverMeetingReceiptServer } from "./melania-meeting-receipt.server";
+import { skipped, type ReceiptResult } from "./melania-receipt";
 // Server-only: orquestación de MELANIA y ejecución de agentes.
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { AI_MODEL as MODEL, requestAiCompletion } from "./ai-gateway.server";
@@ -16,10 +18,6 @@ export type AiResult = { text: string; tokens: number; model: string; ms: number
 async function aiFull(system: string, user: string): Promise<AiResult> {
   const key = gatewayCredential();
   return requestAiCompletion(system, user, key);
-}
-
-async function ai(system: string, user: string): Promise<string> {
-  return (await aiFull(system, user)).text;
 }
 
 function parseJson<T>(text: string, fallback: T): T {
@@ -421,6 +419,7 @@ export async function runExecutiveMeetingServer(
     .throwOnError();
   if (meetingError || !meeting) throw meetingError ?? new Error("No se pudo crear la reunión");
 
+  let consolidationRunId: string | null = null;
   try {
     const results: { code: string; name: string; output: Record<string, unknown> }[] = [];
     // Stop on the first rejected execution: no fan-out on invalid credentials or exhausted credit.
@@ -458,11 +457,22 @@ Nada de acciones críticas ejecutadas: pagos, producción, borrado de datos, seg
 Respondé SOLO JSON:
 {"summary":"...","brief":[{"statement":"...","kind":"HECHO|SUPUESTO|PENDIENTE|BLOQUEO"}],"contradictions":["..."],"top3":[{"title":"...","why_now":"...","next_action":"...","success_metric":"...","owner_code":"CRO","priority":"P0|P1|P2|P3"}],"decisions":[{"title":"...","description":"...","priority":"P1","risk":"...","expected_impact":"...","confidence":0.7,"requires_approval":false,"category":"growth"}]}`;
 
-    const consolidationText = await ai(
+    // Persist the real consolidation and the recovery intent before its single inference.
+    if (melania && !meeting.is_demo && process.env["MELANIA_N8N_ORG_ID"] === orgId) {
+      const runId = crypto.randomUUID();
+      await checked(db.from("agent_runs").insert({
+        id: runId, organization_id: orgId, agent_id: melania.id,
+        meeting_id: meeting.id, trigger, status: "RUNNING", trace_id: traceId,
+        input: { kind: "meeting.consolidation", model: MODEL }, tools_used: [],
+      }));
+      consolidationRunId = runId;
+      await prepareMeetingReceipt(orgId, meeting.id, melania.id, traceId, runId);
+    }
+    const consolidation = await aiFull(
       consolidationSystem,
       `Aportes de los agentes (JSON):\n${JSON.stringify(results).slice(0, 14000)}`,
     );
-    const brief = parseJson<Consolidation | null>(consolidationText, null);
+    const brief = parseJson<Consolidation | null>(consolidation.text, null);
     if (
       !brief ||
       typeof brief.summary !== "string" ||
@@ -533,6 +543,14 @@ Respondé SOLO JSON:
       }
     }
 
+    if (consolidationRunId) {
+      await checked(db.from("agent_runs").update({
+        status: "SUCCESS", finished_at: new Date().toISOString(),
+        output: brief as unknown as DbJson, tokens: consolidation.tokens,
+        estimated_cost: Number(((consolidation.tokens / 1000) * COST_PER_1K_TOKENS).toFixed(6)),
+      }).eq("id", consolidationRunId).eq("organization_id", orgId)
+        .eq("status", "RUNNING").select("id").single());
+    }
     await db
       .from("executive_meetings")
       .update({
@@ -542,6 +560,7 @@ Respondé SOLO JSON:
         executive_brief: brief as unknown as DbJson,
       })
       .eq("id", meeting.id)
+      .eq("organization_id", orgId)
       .throwOnError();
 
     await db
@@ -562,9 +581,28 @@ Respondé SOLO JSON:
       })
       .throwOnError();
 
-    return { meetingId: meeting.id, traceId, brief };
+    // The meeting is committed. An ACK failure must not mark it FAILED or replay AI.
+    let n8n: ReceiptResult = skipped;
+    if (consolidationRunId) {
+      try {
+        n8n = await recoverMeetingReceiptServer(orgId, meeting.id);
+      } catch {
+        n8n = { state: "pending", execution_id: null, audit_logged: false };
+        console.error("[melania.n8n] Confirmación recuperable", traceId);
+      }
+    }
+    return { meetingId: meeting.id, traceId, brief, n8n };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    if (consolidationRunId) {
+      try {
+        await checked(db.from("agent_runs").update({ status: "FAILED",
+          finished_at: new Date().toISOString(), error: message })
+          .eq("id", consolidationRunId).eq("organization_id", orgId).eq("status", "RUNNING"));
+      } catch {
+        console.error("[melania] No se pudo registrar el fallo de consolidación", traceId);
+      }
+    }
     await db
       .from("executive_meetings")
       .update({
@@ -573,6 +611,7 @@ Respondé SOLO JSON:
         error: message,
       })
       .eq("id", meeting.id)
+      .eq("organization_id", orgId)
       .throwOnError();
     await db
       .from("activity_logs")

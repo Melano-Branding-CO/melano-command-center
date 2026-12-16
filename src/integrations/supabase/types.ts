@@ -1055,6 +1055,43 @@ export type Database = {
           },
         ]
       }
+      melania_meeting_receipts: {
+        Row: {
+          run_id: string
+          meeting_id: string
+          organization_id: string
+          agent_id: string
+          trace_id: string
+          state: "pending" | "sending" | "confirmed"
+          attempt: number
+          lease_until: string | null
+          execution_id: string | null
+          http: number | null
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          run_id: string
+          meeting_id: string
+          organization_id: string
+          agent_id: string
+          trace_id: string
+          state?: "pending" | "sending" | "confirmed"
+          attempt?: number
+          lease_until?: string | null
+          execution_id?: string | null
+          http?: number | null
+          created_at?: string
+        }
+        Update: {
+          state?: "pending" | "sending" | "confirmed"
+          attempt?: number
+          lease_until?: string | null
+          execution_id?: string | null
+          http?: number | null
+        }
+        Relationships: []
+      }
       financial_entries: {
         Row: {
           amount_minor: number

@@ -8,7 +8,7 @@ async function handle(request: Request) {
   try {
     const { runExecutiveMeetingServer } = await import("@/lib/melano-ai.server");
     const result = await runExecutiveMeetingServer({ trigger: "schedule" });
-    return Response.json({ ok: true, meetingId: result.meetingId, traceId: result.traceId });
+    return Response.json({ ok: true, meetingId: result.meetingId, traceId: result.traceId, n8n: result.n8n });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error("[cron:daily-meeting]", message);
