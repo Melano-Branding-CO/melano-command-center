@@ -199,3 +199,55 @@ test("commercial records require nonnegative money, a supported state and an act
     assert.throws(() => validateCommercialInput({ ...input, ...change }));
   }
 });
+
+import { gatewayCredential } from "./ai-gateway.server.ts";
+import { notifyMelania } from "./n8n.server.ts";
+
+test("rotation and bearer normalization without replay", async () => {
+  const key = gatewayCredential({AI_GATEWAY_API_KEY_NEXT:" Bearer rotated ", AI_GATEWAY_API_KEY:"old"});
+  assert.equal(gatewayCredential({AI_GATEWAY_API_KEY:" ",VERCEL_OIDC_TOKEN:"oidc"}),"oidc");
+  assert.equal(gatewayCredential({AI_GATEWAY_API_KEY:"invalid token"}),undefined);
+  let calls = 0;
+  await requestAiCompletion("s","u",key,async (_,opts) => {
+    calls++;
+    assert.equal(new Headers(opts?.headers).get("authorization"),"Bearer rotated");
+    return Response.json({choices:[{message:{content:"ok"}}]});
+  });
+  assert.equal(calls,1);
+});
+
+test("MELANIA acknowledgement binds run, trace and execution", async () => {
+  const ack = {trace_id:"t",run_id:"r",ok:true,status:"success",executionId:"21"};
+  const check = async (body: unknown,status = 200) => notifyMelania("t","r",async (slug,payload) => {
+    assert.equal(slug,"melania-run-v1");
+    assert.deepEqual(payload,{event:"melania.run.completed",agent:"MELANIA",trace_id:"t",run_id:"r"});
+    return {status,ok:status===200,body:JSON.stringify(body),url:""};
+  });
+  assert.equal((await check(ack)).confirmed,true);
+  for (const change of [{trace_id:"x"},{run_id:"x"},{executionId:""},{error:true},{status:"pending"}])
+    assert.equal((await check({...ack,...change})).confirmed,false);
+  for (const status of [202,401,404,522])
+    assert.equal((await check(ack,status)).confirmed,false);
+  assert.equal((await notifyMelania("t","r",async () => {throw Error("timeout");})).confirmed,false);
+});
+
+import { probeNativeGateway } from "./ai-gateway.server.ts";
+test("synthetic probe never uses business data or Vercel credentials", async () => {
+  const res = await probeNativeGateway({LOVABLE_API_KEY:"native",AI_GATEWAY_API_KEY:"old"}, async (url,opts)=>{
+    assert.equal(String(url),"https://ai.gateway.lovable.dev/v1/chat/completions");
+    assert.equal(new Headers(opts?.headers).get("authorization"),"Bearer native");
+    assert.deepEqual(JSON.parse(String(opts?.body)).messages.map((m:{content:string})=>m.content),
+      ["Output the exact user text only.", "MELANIA_OK"]);
+    return Response.json({choices:[{message:{content:"MELANIA_OK"}}]});
+  });
+  assert.equal(res.text,"MELANIA_OK");
+});
+
+test("provider redirects, transport failures and timeouts stay distinct", async () => {
+  await assert.rejects(probeNativeGateway({LOVABLE_API_KEY:"test"}, async (_,opts)=>{
+    assert.equal(opts?.redirect,"manual");
+    return new Response(null,{status:307});
+  }),/redirección HTTP 307/);
+  await assert.rejects(requestAiCompletion("","","test",async()=>{throw new Error("private");}),/transporte/);
+  await assert.rejects(requestAiCompletion("","","test",async()=>{throw new DOMException("","TimeoutError");}),/25 segundos/);
+});

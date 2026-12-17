@@ -1,10 +1,40 @@
 import { lovable } from "@/integrations/lovable/index";
 
-/** Managed Google OAuth returns to a public page before session-based navigation. */
-export async function signInWithGoogle(next: "/command" | "/publico" = "/command"): Promise<{ error: Error | null }> {
-  const origin = window.location.origin;
-  const { error } = await lovable.auth.signInWithOAuth("google", {
-    redirect_uri: next === "/publico" ? `${origin}/publico` : `${origin}/auth`,
+const NEXT_KEY = "melano:auth:next";
+
+/**
+ * Google sign-in a través del proveedor administrado de Lovable Cloud.
+ *
+ * El destino se guarda aparte y se aplica recién cuando la sesión de Supabase
+ * está confirmada, nunca como redirect_uri hacia una ruta protegida.
+ */
+export async function signInWithGoogle(next?: string): Promise<{ error: Error | null }> {
+  const target = next && /^\/(?!\/)/.test(next) ? next : "/command";
+
+  try {
+    sessionStorage.setItem(NEXT_KEY, target);
+  } catch {
+    // sessionStorage puede no estar disponible; el fallback es /command.
+  }
+
+  const result = await lovable.auth.signInWithOAuth("google", {
+    redirect_uri: `${window.location.origin}/auth`,
+    extraParams: { prompt: "select_account" },
   });
-  return { error: error ?? null };
+
+  if (result.error) return { error: result.error };
+  return { error: null };
+}
+
+export function takePostLoginTarget(): string {
+  try {
+    const value = sessionStorage.getItem(NEXT_KEY);
+    if (value) {
+      sessionStorage.removeItem(NEXT_KEY);
+      if (/^\/(?!\/)/.test(value)) return value;
+    }
+  } catch {
+    // ignorado
+  }
+  return "/command";
 }
