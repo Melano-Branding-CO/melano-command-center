@@ -52,7 +52,7 @@ export function useOrg() {
         .eq("slug", CANONICAL_TENANT_SLUG)
         .maybeSingle();
       if (error) throw error;
-      return data ?? null;
+      return (data as Org) ?? null;
     },
   });
 }
@@ -88,11 +88,13 @@ export function useAgents(orgId?: string) {
         .eq("organization_id", orgId!)
         .order("sort_order", { ascending: true });
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []) as Agent[];
     },
   });
 }
 
+
+/** Fecha operativa del día en la zona horaria de MELANO INC (Buenos Aires). */
 export function todayKey(timeZone = "America/Argentina/Buenos_Aires") {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }

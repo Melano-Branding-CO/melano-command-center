@@ -6,24 +6,14 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PageHeader, Panel, Empty } from "@/components/melano/shell";
 import { PriorityBadge, StatusBadge } from "@/components/melano/badges";
-import {
-  agentMap,
-  fmtDate,
-  todayKey,
-  useAgents,
-  useOrg,
-  type Agent,
-  useMyRole,
-} from "@/lib/melano";
+import { N8nWorkflowsPanel } from "@/components/melano/n8n-panel";
+import { N8nRunsHistory } from "@/components/melano/n8n-runs-history";
+import { McpPanel } from "@/components/melano/mcp-panel";
+import { MomentumPanel } from "@/components/melano/momentum";
+
+
+import { agentMap, fmtDate, todayKey, useAgents, useOrg, type Agent } from "@/lib/melano";
 import { useOrgRows, useRealtime } from "@/lib/melano-queries";
-import { PriorityEvidence, PriorityOwner } from "@/components/melano/priority-evidence";
-import { RevenueCurrent } from "@/components/melano/revenue-current";
-import { FinanceCurrent } from "@/components/melano/finance-current";
-import {
-  AiStatusNotice,
-  GeneratePrioritiesButton,
-  useAiStatus,
-} from "@/components/melano/operational-controls";
 import { runMeetingNow } from "@/lib/melano.functions";
 
 export const Route = createFileRoute("/_authenticated/command")({
@@ -79,10 +69,9 @@ function CommandCenter() {
     "approvals",
     "alerts",
     "automation_rules",
+    "automation_runs",
     "metrics",
     "agents",
-    "leads",
-    "clients",
   ]);
 
   const today = todayKey(org?.timezone ?? undefined);
@@ -95,12 +84,11 @@ function CommandCenter() {
     eq: { status: "BLOCKED" },
     order: "updated_at",
   });
-  const { data: decisions } = useOrgRows<{
-    id: string;
-    title: string;
-    status: string;
-    priority: string;
-  }>("decisions", org?.id, { eq: { status: "PROPOSED" }, order: "created_at", limit: 6 });
+  const { data: decisions } = useOrgRows<{ id: string; title: string; status: string; priority: string }>(
+    "decisions",
+    org?.id,
+    { eq: { status: "PROPOSED" }, order: "created_at", limit: 6 },
+  );
   const { data: approvals } = useOrgRows<{ id: string; action: string; risk: string | null }>(
     "approvals",
     org?.id,
@@ -111,34 +99,21 @@ function CommandCenter() {
     org?.id,
     { eq: { status: "OPEN" }, order: "created_at" },
   );
-  const { data: automations } = useOrgRows<{
+  const { data: revenueMetrics } = useOrgRows<{
     id: string;
-    name: string;
-    status: string;
-    next_run_at: string | null;
-  }>("automation_rules", org?.id, { order: "created_at" });
-  const { data: leads } = useOrgRows<{
-    id: string;
-    full_name: string;
-    phase: string;
-    status: string;
-    zone: string | null;
-  }>("leads", org?.id, { order: "created_at" });
-
-  const leadStats = (() => {
-    const rows = leads ?? [];
-    const byStatus = new Map<string, number>();
-    for (const l of rows) byStatus.set(l.status, (byStatus.get(l.status) ?? 0) + 1);
-    return { total: rows.length, byStatus, recientes: rows.slice(0, 5) };
-  })();
+    label: string;
+    value: number;
+    unit: string | null;
+    captured_at: string;
+  }>("metrics", org?.id, { eq: { category: "revenue" }, order: "captured_at", limit: 4 });
 
   async function onRunMeeting() {
     if (!org?.id || !aiStatus?.configured) return;
     setBusy(true);
     try {
       const res = await runMeeting({ data: { organizationId: org.id } });
-      toast.success(`Reunión completada · trace ${res.traceId.slice(0, 8)}`);
-      await qc.invalidateQueries();
+      toast.success(`Reunión ejecutada · trace ${res.traceId.slice(0, 8)}`);
+      qc.invalidateQueries();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo ejecutar la reunión");
     } finally {
@@ -146,30 +121,23 @@ function CommandCenter() {
     }
   }
 
+
   return (
     <>
       <PageHeader
         title="Command Center"
         subtitle="Todo lo que ves sale de la base de datos real. Sin datos inventados."
         actions={
-          <>
-            <GeneratePrioritiesButton organizationId={org?.id} />
-            <Button
-              onClick={onRunMeeting}
-              disabled={busy || !org?.id || !canOperate || !aiStatus?.configured}
-            >
-              {busy ? "Ejecutando…" : "Ejecutar reunión con IA"}
-            </Button>
-          </>
+          <Button onClick={onRunMeeting} disabled={busy || !org?.id}>
+            {busy ? "Ejecutando…" : "Ejecutar reunión ahora"}
+          </Button>
         }
       />
 
-      <AiStatusNotice organizationId={org?.id} />
-      <p className="mb-4 text-xs text-muted-foreground">
-        Las prioridades operativas se generan por reglas sobre registros actuales, sin IA ni
-        contacto automático.
-      </p>
+      <MomentumPanel className="mb-4" />
+
       <div className="grid gap-4 lg:grid-cols-3">
+
         <Panel
           title="Hoy — Top 3"
           className="lg:col-span-2"
@@ -182,7 +150,7 @@ function CommandCenter() {
           {loadingToday ? (
             <Empty text="Cargando prioridades desde la base…" />
           ) : (todayTasks ?? []).length === 0 ? (
-            <Empty text="Sin prioridades definidas hoy. Usá Generar prioridades operativas para revisar los registros actuales." />
+            <Empty text="Sin prioridades definidas hoy. Ejecutá la reunión ejecutiva para generarlas." />
           ) : (
             <ul className="space-y-3">
               {(todayTasks ?? []).slice(0, 3).map((t) => (
@@ -203,35 +171,34 @@ function CommandCenter() {
                     </div>
                     <div>
                       <dt className="label-caps">Owner</dt>
-                      <dd>
-                        <PriorityOwner
-                          userId={t.assigned_user}
-                          agentName={t.assigned_agent ? map.get(t.assigned_agent)?.name : undefined}
-                        />
-                      </dd>
+                      <dd>{t.assigned_agent ? map.get(t.assigned_agent)?.name ?? "—" : "—"}</dd>
                     </div>
                     <div>
                       <dt className="label-caps">Success metric</dt>
                       <dd>{t.success_metric ?? "—"}</dd>
                     </div>
-                    <div>
-                      <dt className="label-caps">Plazo</dt>
-                      <dd>{fmtDate(t.deadline)}</dd>
-                    </div>
                   </dl>
-                  <PriorityEvidence description={t.description} />
                 </li>
               ))}
             </ul>
           )}
         </Panel>
 
-        <Panel title="Ingresos, gastos y margen">
-          <FinanceCurrent organizationId={org?.id} timezone={org?.timezone} />
-        </Panel>
-
-        <Panel title="MRR registrado y seguimiento">
-          <RevenueCurrent organizationId={org?.id} />
+        <Panel title="Revenue">
+          {(revenueMetrics ?? []).length === 0 ? (
+            <Empty text="Sin métricas de revenue registradas." />
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {(revenueMetrics ?? []).map((m) => (
+                <li key={m.id} className="flex items-baseline justify-between gap-2">
+                  <span className="text-muted-foreground">{m.label}</span>
+                  <span className="font-semibold text-foreground">
+                    {m.value} {m.unit ?? ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Panel>
 
         <Panel title="Agentes">
@@ -295,24 +262,7 @@ function CommandCenter() {
           ) : (
             <ul className="space-y-2 text-sm">
               {(blocked ?? []).map((t) => (
-                <li key={t.id} className="text-foreground">
-                  {t.title}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-
-        <Panel title="Automatizaciones">
-          {(automations ?? []).length === 0 ? (
-            <Empty text="Sin automatizaciones configuradas." />
-          ) : (
-            <ul className="space-y-2 text-sm">
-              {(automations ?? []).map((r) => (
-                <li key={r.id} className="flex items-center justify-between gap-2">
-                  <span className="truncate text-foreground">{r.name}</span>
-                  <span className="text-xs text-muted-foreground">{fmtDate(r.next_run_at)}</span>
-                </li>
+                <li key={t.id} className="text-foreground">{t.title}</li>
               ))}
             </ul>
           )}
@@ -355,6 +305,11 @@ function CommandCenter() {
             </>
           )}
         </Panel>
+
+        <McpPanel className="lg:col-span-3" />
+
+
+        <N8nRunsHistory className="lg:col-span-3" />
 
         <Panel title="Alertas">
           {(alerts ?? []).length === 0 ? (
