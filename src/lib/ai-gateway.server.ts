@@ -1,6 +1,11 @@
 import { aiHttpError, assertAiConfiguration } from "./operational-guards.ts";
 
-export const AI_MODEL = "google/gemini-2.5-flash";
+function cloudStaging(env: Record<string, string | undefined>) {
+  return env.MELANIA_STAGE === "staging" && !env.VERCEL_ENV &&
+    env.SUPABASE_URL === "https://mayzhkqkhmsrmdaqhsyx.supabase.co" &&
+    env.VITE_SUPABASE_URL === env.SUPABASE_URL;
+}
+export const AI_MODEL = cloudStaging(process.env) ? "@cf/meta/llama-3.1-8b-instruct" : "google/gemini-2.5-flash";
 const GATEWAY = "https://ai-gateway.vercel.sh/v1/chat/completions";
 
 export function normalizeToken(raw?: string) {
@@ -9,6 +14,10 @@ export function normalizeToken(raw?: string) {
 }
 
 export function gatewayCredential(env: Record<string, string | undefined> = process.env) {
+  if (env.MELANIA_STAGE === "staging") {
+    if (!cloudStaging(env) || !/^[a-f0-9]{32}$/.test(env.CF_STAGING_ACCOUNT_ID || "")) return undefined;
+    return normalizeToken(env.CF_STAGING_AI_TOKEN);
+  }
   // A rotated key takes precedence during cutover. Never replay rejected requests.
   for (const name of ["AI_GATEWAY_API_KEY_NEXT", "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN"]) {
     if (env[name]?.trim()) return normalizeToken(env[name]);
@@ -18,6 +27,7 @@ export function gatewayCredential(env: Record<string, string | undefined> = proc
 
 // Fixed probe only. No prompts, metadata or organization records from callers.
 export async function probeNativeGateway(env: Record<string,string | undefined> = process.env, fetcher: typeof fetch = fetch) {
+  if (process.env.MELANIA_STAGE === "staging") throw new Error("Sondeo externo deshabilitado en staging");
   const result = await requestAiCompletion("Output the exact user text only.", "MELANIA_OK",
     env["LOVABLE_API_KEY"], (_, init) => fetcher("https://ai.gateway.lovable.dev/v1/chat/completions", init));
   return { ...result, provider: "lovable" };
@@ -31,10 +41,14 @@ export async function requestAiCompletion(
 ) {
   credential = normalizeToken(credential);
   assertAiConfiguration(Boolean(credential));
+  const cf = process.env.MELANIA_STAGE === "staging";
+  if (cf && (!cloudStaging(process.env) || credential !== gatewayCredential() || !credential))
+    throw new Error("Staging aislado sin configurar");
+  const endpoint = cf ? "https://api.cloudflare.com/client/v4/accounts/" + process.env.CF_STAGING_ACCOUNT_ID + "/ai/v1/chat/completions" : GATEWAY;
   const started = Date.now();
   let response: Response;
   try {
-    response = await fetcher(GATEWAY, {
+    response = await fetcher(endpoint, {
       method: "POST",
       redirect: "manual",
       signal: AbortSignal.timeout(25_000),
