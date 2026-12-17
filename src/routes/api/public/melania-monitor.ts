@@ -1,10 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+function cloudStaging(env: Record<string, string | undefined>) {
+  return env.MELANIA_STAGE === "staging" && !env.VERCEL_ENV &&
+    env.SUPABASE_URL === "https://mayzhkqkhmsrmdaqhsyx.supabase.co" &&
+    env.VITE_SUPABASE_URL === env.SUPABASE_URL;
+}
 async function monitor(request: Request) {
   const env = process.env;
   const token = env.MELANIA_MONITOR_TOKEN;
   const org = env.MELANIA_N8N_ORG_ID;
-  if (env.VERCEL_ENV !== "preview" || !token || token.length < 40 ||
+  if ((env.VERCEL_ENV !== "preview" && !cloudStaging(env)) || !token || token.length < 40 ||
       request.headers.get("authorization") !== "Bearer " + token)
     return new Response(null, {status: 403});
   if (!org || env.SUPABASE_URL !== "https://mayzhkqkhmsrmdaqhsyx.supabase.co" ||
