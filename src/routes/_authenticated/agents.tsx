@@ -57,7 +57,7 @@ function AgentsGrid() {
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <ModePill mode={a.execution_mode} />
                 <span className="text-[11px] text-muted-foreground">
-                  Último run: {fmtDate(a.last_run_at)}
+                  Último intento: {fmtDate(a.last_run_at)}
                 </span>
               </div>
             </Panel>

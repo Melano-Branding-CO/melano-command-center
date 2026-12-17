@@ -121,7 +121,7 @@ function AgentDetail() {
   const { data: aiStatus } = useAiStatus(org?.id);
   const { data: role } = useMyRole(org?.id);
   const { data: agent, isLoading } = useRowById<AgentRow>("agents", agentId);
-  const { data: runs } = useOrgRows<Run>("agent_runs", org?.id, {
+  const { data: runs, isLoading: loadingRuns, error: runsError } = useOrgRows<Run>("agent_runs", org?.id, {
     eq: { agent_id: agentId },
     order: "started_at",
     limit: 10,
@@ -136,11 +136,11 @@ function AgentDetail() {
     try {
       await run({ data: { agentId, organizationId: org.id } });
       toast.success("Agente ejecutado");
-      await qc.invalidateQueries();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error ejecutando el agente");
     } finally {
       setBusy(false);
+      await qc.invalidateQueries();
     }
   }
 
@@ -179,16 +179,22 @@ function AgentDetail() {
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <ModePill mode={agent.execution_mode} />
             <span className="text-[11px] text-muted-foreground">
-              Último run: {fmtDate(agent.last_run_at)}
+              Último intento: {fmtDate(runs?.[0]?.started_at ?? agent.last_run_at)}
             </span>
           </div>
-          <p className="mt-3 text-sm text-foreground">{agent.last_result ?? "—"}</p>
+          {agent.last_result ? (
+            <p className="mt-3 text-sm text-foreground">Resultado guardado: {agent.last_result}</p>
+          ) : null}
           {agent.last_error ? (
             <p className="mt-2 text-sm text-destructive">{agent.last_error}</p>
           ) : null}
         </Panel>
         <Panel title="Últimas ejecuciones">
-          {(runs ?? []).length === 0 ? (
+          {loadingRuns ? (
+            <Empty text="Cargando ejecuciones…" />
+          ) : runsError ? (
+            <Empty text="No se pudo cargar el historial de ejecuciones." />
+          ) : (runs ?? []).length === 0 ? (
             <Empty text="Sin ejecuciones registradas." />
           ) : (
             <ul className="space-y-3 text-sm">
