@@ -6,10 +6,10 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PageHeader, Panel, Empty } from "@/components/melano/shell";
 import { StatusBadge, ModePill } from "@/components/melano/badges";
-import { fmtDate, useOrg } from "@/lib/melano";
+import { fmtDate, useOrg, useMyRole } from "@/lib/melano";
 import { useOrgRows, useRowById } from "@/lib/melano-queries";
+import { AiStatusNotice, useAiStatus } from "@/components/melano/operational-controls";
 import { runAgentNow } from "@/lib/melano.functions";
-import { getAgentHealth } from "@/lib/agent-health";
 
 export const Route = createFileRoute("/_authenticated/agents/$agentId")({
   head: () => ({
@@ -26,10 +26,10 @@ export const Route = createFileRoute("/_authenticated/agents/$agentId")({
 
 type AgentRow = {
   id: string;
+  enabled: boolean;
   code: string;
   name: string;
   role: string;
-  enabled: boolean;
   objective: string;
   status: string;
   execution_mode: string;
@@ -115,10 +115,11 @@ function RunOutput({ output }: { output: Record<string, unknown> }) {
   );
 }
 
-
 function AgentDetail() {
   const { agentId } = Route.useParams();
   const { data: org } = useOrg();
+  const { data: aiStatus } = useAiStatus(org?.id);
+  const { data: role } = useMyRole(org?.id);
   const { data: agent, isLoading } = useRowById<AgentRow>("agents", agentId);
   const { data: runs } = useOrgRows<Run>("agent_runs", org?.id, {
     eq: { agent_id: agentId },
@@ -130,7 +131,7 @@ function AgentDetail() {
   const run = useServerFn(runAgentNow);
 
   async function execute() {
-    if (!org?.id) return;
+    if (!org?.id || !aiStatus?.configured) return;
     setBusy(true);
     try {
       await run({ data: { agentId, organizationId: org.id } });
@@ -146,8 +147,6 @@ function AgentDetail() {
   if (isLoading) return <Empty text="Cargando…" />;
   if (!agent) return <Empty text="Agente no encontrado." />;
 
-  const health = getAgentHealth(agent, runs ?? []);
-
   return (
     <>
       <PageHeader
@@ -158,17 +157,25 @@ function AgentDetail() {
             <Link to="/agents" className="text-sm text-muted-foreground hover:underline">
               Volver
             </Link>
-            <Button onClick={execute} disabled={busy}>
+            <Button
+              onClick={execute}
+              disabled={
+                busy ||
+                !aiStatus?.configured ||
+                !agent.enabled ||
+                agent.status === "RUNNING" ||
+                !["CEO", "ADMIN", "OPERATOR"].includes(role ?? "")
+              }
+            >
               {busy ? "Ejecutando…" : "Ejecutar ahora"}
             </Button>
           </>
         }
       />
+      <AiStatusNotice organizationId={org?.id} />
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Estado operativo" action={<StatusBadge status={health.status} />}>
+        <Panel title="Estado" action={<StatusBadge status={agent.status} />}>
           <p className="text-sm text-muted-foreground">{agent.objective}</p>
-          <p className="mt-2 text-xs text-muted-foreground">{health.reason}</p>
-          {health.traceId ? <p className="mt-1 font-mono text-[11px] text-muted-foreground">trace {health.traceId}</p> : null}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <ModePill mode={agent.execution_mode} />
             <span className="text-[11px] text-muted-foreground">
@@ -202,7 +209,6 @@ function AgentDetail() {
                   ) : r.output ? (
                     <RunOutput output={r.output} />
                   ) : null}
-
                 </li>
               ))}
             </ul>
@@ -226,7 +232,9 @@ function AgentDetail() {
             ).map(([label, value]) =>
               value ? (
                 <div key={label}>
-                  <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                    {label}
+                  </p>
                   <p className="text-sm text-foreground">{value}</p>
                 </div>
               ) : null,

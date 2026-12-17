@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database, Tables } from "@/integrations/supabase/types";
-import { CANONICAL_TENANT_SLUG } from "@/lib/runtime-contract";
 
-// Legacy UI types are kept temporarily while reads are normalized through the
-// canonical tenant schema. The physical source of truth is tenants/tenant_id.
+const CANONICAL_TENANT_SLUG = "melano-inc";
+
 export type Org = Tables<"organizations">;
 export type Agent = Tables<"agents">;
 export type Task = Tables<"tasks">;
@@ -62,7 +61,7 @@ export function useMyRole(orgId?: string) {
   return useQuery({
     queryKey: ["my-role", orgId],
     enabled: !!orgId,
-    queryFn: async () => {
+    queryFn: async (): Promise<AppRole | null> => {
       const { data: userData } = await supabase.auth.getUser();
       const uid = userData.user?.id;
       if (!uid || !orgId) return null;
@@ -73,7 +72,7 @@ export function useMyRole(orgId?: string) {
         .eq("user_id", uid)
         .maybeSingle();
       if (error) throw error;
-      return data?.role ?? null;
+      return (data?.role as AppRole | undefined) ?? null;
     },
   });
 }
@@ -97,32 +96,17 @@ export function useAgents(orgId?: string) {
 
 /** Fecha operativa del día en la zona horaria de MELANO INC (Buenos Aires). */
 export function todayKey(timeZone = "America/Argentina/Buenos_Aires") {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
 export function fmtDate(value?: string | null) {
   if (!value) return "—";
-  return new Date(value).toLocaleString("es-AR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return new Date(value).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 export function fmtDay(value?: string | null) {
   if (!value) return "—";
-  return new Date(value).toLocaleDateString("es-AR", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return new Date(value).toLocaleDateString("es-AR", { day: "2-digit", month: "short", year: "numeric" });
 }
 
 export function agentMap(agents?: Agent[] | null) {

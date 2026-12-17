@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PageHeader, Panel, Empty } from "@/components/melano/shell";
 import { StatusBadge } from "@/components/melano/badges";
-import { fmtDate, useOrg } from "@/lib/melano";
+import { fmtDate, useOrg, useMyRole } from "@/lib/melano";
+import { canGovern } from "@/lib/governance-policy";
 import { useOrgRows } from "@/lib/melano-queries";
 import {
   decideApproval,

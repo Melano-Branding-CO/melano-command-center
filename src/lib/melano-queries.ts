@@ -38,7 +38,6 @@ export function useOrgRows<T = Record<string, unknown>>(
       }
       if (opts.order) q = q.order(opts.order, { ascending: opts.asc ?? false });
       if (opts.limit) q = q.limit(opts.limit);
-
       const { data, error } = await q;
       if (error) throw error;
       return (data ?? []) as T[];
@@ -69,15 +68,10 @@ export function useRealtime(tables: string[]) {
   const key = tables.join(",");
   useEffect(() => {
     const channel = supabase.channel(`melano-${key}`);
-    for (const logicalTable of key.split(",")) {
-      const table = mappedTable(logicalTable);
-      channel.on("postgres_changes", { event: "*", schema: "public", table }, () => {
-        qc.invalidateQueries({ queryKey: [logicalTable] });
-      });
+    for (const table of key.split(",")) {
+      channel.on("postgres_changes", { event: "*", schema: "public", table }, () => qc.invalidateQueries({ queryKey: [table] }));
     }
     channel.subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return () => { supabase.removeChannel(channel); };
   }, [key, qc]);
 }

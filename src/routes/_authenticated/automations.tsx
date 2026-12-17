@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
@@ -14,7 +15,7 @@ import { runN8nAutomation, saveN8nAutomation } from "@/lib/melano.functions";
 export const Route = createFileRoute("/_authenticated/automations")({
   head: () => ({
     meta: [
-      { title: "Automations · n8n — MELANO INC" },
+      { title: "Automations — MELANO INC" },
       {
         name: "description",
         content: "Reglas programadas, workflows de n8n y su última ejecución con trace y logs.",
@@ -24,6 +25,8 @@ export const Route = createFileRoute("/_authenticated/automations")({
         property: "og:description",
         content: "Ejecución automática bidireccional entre el Command Center y n8n.",
       },
+      { property: "og:title", content: "Automations — MELANO INC" },
+      { property: "og:description", content: "Ejecución automática real del sistema MELANO INC." },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -304,6 +307,7 @@ function AutomationsPage() {
           </Panel>
         ) : null}
 
+      <div className="mt-4">
         {isLoading ? (
           <Empty text="Cargando…" />
         ) : (rules ?? []).length === 0 ? (

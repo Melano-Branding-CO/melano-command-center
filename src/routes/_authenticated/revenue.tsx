@@ -1,59 +1,47 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageHeader, Panel, Empty } from "@/components/melano/shell";
-import { fmtDate, useOrg } from "@/lib/melano";
-import { useOrgRows } from "@/lib/melano-queries";
+import { PageHeader, Panel } from "@/components/melano/shell";
+import { useOrg } from "@/lib/melano";
+import { useRealtime } from "@/lib/melano-queries";
+import { RevenueCurrent } from "@/components/melano/revenue-current";
+import { FinanceCurrent } from "@/components/melano/finance-current";
+import { FinancePanel } from "@/components/melano/finance-panel";
 
 export const Route = createFileRoute("/_authenticated/revenue")({
+  validateSearch: (search: Record<string, unknown>): { page?: number } => ({
+    page: Number.isFinite(Number(search["page"])) ? Math.max(0, Math.floor(Number(search["page"]))) : 0,
+  }),
   head: () => ({
     meta: [
-      { title: "Revenue — MELANO INC" },
-      { name: "description", content: "Ingresos, pipeline y métricas comerciales verificadas." },
-      { property: "og:title", content: "Revenue — MELANO INC" },
-      { property: "og:description", content: "Estado comercial de MELANO INC en tiempo real." },
+      { title: "Cobros y gastos — MELANO INC" },
+      { name: "description", content: "Registro manual de cobros, gastos y margen de caja por moneda, sin IA." },
+      { property: "og:title", content: "Cobros y gastos — MELANO INC" },
+      { property: "og:description", content: "Movimientos persistentes y margen de caja por organización." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),
   component: RevenuePage,
 });
 
-type Metric = {
-  id: string;
-  key: string;
-  label: string | null;
-  value: number | null;
-  unit: string | null;
-  captured_at: string | null;
-};
-
 function RevenuePage() {
   const { data: org } = useOrg();
-  const { data: metrics, isLoading } = useOrgRows<Metric>("metrics", org?.id, {
-    order: "captured_at",
-  });
-  const revenue = (metrics ?? []).filter((m) =>
-    /revenue|mrr|arr|ventas|pipeline|cash/i.test(`${m.key} ${m.label ?? ""}`),
-  );
-
+  const { page = 0 } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  useRealtime(["clients", "leads"]);
   return (
     <>
-      <PageHeader title="Revenue" subtitle="Dinero real, no proyecciones sin evidencia." />
-      {isLoading ? (
-        <Empty text="Cargando…" />
-      ) : revenue.length === 0 ? (
-        <Empty text="SIN DATOS: no hay métricas de revenue verificadas." />
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {revenue.map((m) => (
-            <Panel key={m.id} title={m.label ?? m.key}>
-              <p className="text-2xl font-semibold text-foreground">
-                {m.value ?? "—"}
-                <span className="ml-1 text-sm text-muted-foreground">{m.unit ?? ""}</span>
-              </p>
-              <p className="mt-2 text-[11px] text-muted-foreground">{fmtDate(m.captured_at)}</p>
-            </Panel>
-          ))}
-        </div>
-      )}
+      <PageHeader
+        title="Cobros y gastos"
+        subtitle="Registro manual persistente. Ingresos cobrados, gastos pagados y margen de caja, sin IA."
+      />
+      <Panel title="Caja del mes actual" className="mb-4">
+        <FinanceCurrent organizationId={org?.id} timezone={org?.timezone} />
+      </Panel>
+      <FinancePanel organizationId={org?.id} timezone={org?.timezone} page={page} onPage={(next) => navigate({ search: { page: next } })} />
+      <Panel title="MRR registrado y próximas acciones" className="mt-4">
+        <RevenueCurrent organizationId={org?.id} />
+      </Panel>
     </>
   );
 }

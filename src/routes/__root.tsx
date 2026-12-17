@@ -1,3 +1,4 @@
+import type { ErrorComponentProps } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -7,11 +8,15 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
+import { getSupabasePublicConfig } from "@/integrations/supabase/client";
+import {
+  SUPABASE_PUBLIC_CONFIG_ID,
+  serializeSupabasePublicConfig,
+} from "@/integrations/supabase/public-config";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
   return (
@@ -35,12 +40,9 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
-  console.error(error);
+function ErrorComponent({ error, reset }: ErrorComponentProps) {
+  console.error("[Command Center] route error", error);
   const router = useRouter();
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -48,7 +50,9 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           Esta pantalla no cargó
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">{error.message}</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {error instanceof Error ? error.message : String(error)}
+        </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
@@ -83,10 +87,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "Sistema operativo empresarial autónomo de MELANO INC: agentes ejecutivos de IA, decisiones, tareas y aprobaciones con trazabilidad real.",
       },
       { name: "author", content: "MELANO INC" },
-      {
-        name: "google-site-verification",
-        content: "FsrRLM19KuQ_FKU8fLU5QHNOZJGCkLTpvfYnJDybmrU",
-      },
       { property: "og:title", content: "MELANO INC — Autonomous Command Center" },
       {
         property: "og:description",
@@ -103,7 +103,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&display=swap",
       },
-      { rel: "icon", type: "image/png", href: "/favicon.png" },
+      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
   }),
   shellComponent: RootShell,
@@ -117,6 +117,13 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="es" className="dark">
       <head>
         <HeadContent />
+        <script
+          id={SUPABASE_PUBLIC_CONFIG_ID}
+          type="application/json"
+          dangerouslySetInnerHTML={{
+            __html: serializeSupabasePublicConfig(getSupabasePublicConfig()),
+          }}
+        />
       </head>
       <body>
         {children}
@@ -131,7 +138,6 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <Toaster position="top-right" />
     </QueryClientProvider>

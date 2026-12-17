@@ -5,10 +5,12 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PageHeader, Panel, Empty, RoleGate } from "@/components/melano/shell";
+import { PageHeader, Panel, Empty } from "@/components/melano/shell";
 import { StatusBadge } from "@/components/melano/badges";
 import { fmtDate, useOrg, useAgents, useSession } from "@/lib/melano";
 import { useOrgRows, useRealtime } from "@/lib/melano-queries";
+import { LeadDashboard } from "@/components/melano/lead-dashboard";
+import { priorityLabel } from "@/lib/lead-summary";
 
 export const Route = createFileRoute("/_authenticated/leads")({
   head: () => ({
@@ -29,7 +31,7 @@ export const Route = createFileRoute("/_authenticated/leads")({
       { name: "robots", content: "noindex" },
     ],
   }),
-  component: LeadsGuarded,
+  component: LeadsPage,
 });
 
 type Phase = "FASE_0_14" | "FASE_15_45" | "FASE_46_90";
@@ -53,6 +55,7 @@ type Lead = {
   zone: string | null;
   budget: number | null;
   currency: string;
+  score: number;
   phase: Phase;
   status: LeadStatus;
   notes: string | null;
@@ -117,14 +120,6 @@ function db() {
   return supabase as unknown as { from: (t: string) => any };
 }
 
-function LeadsGuarded() {
-  return (
-    <RoleGate allow={["CEO", "ADMIN"]}>
-      <LeadsPage />
-    </RoleGate>
-  );
-}
-
 function LeadsPage() {
   const { data: org } = useOrg();
   const { data: session } = useSession();
@@ -132,7 +127,7 @@ function LeadsPage() {
   const { data: agents } = useAgents(org?.id);
   const luxia = (agents ?? []).find((a) => a.code === "LUXIA");
 
-  const { data: leads, isLoading } = useOrgRows<Lead>("leads", org?.id, {
+  const { data: leads, isLoading, isError, refetch } = useOrgRows<Lead>("leads", org?.id, {
     order: "created_at",
     asc: false,
   });
@@ -148,18 +143,27 @@ function LeadsPage() {
   const [importing, setImporting] = useState(false);
   const [bulk, setBulk] = useState("");
   const [form, setForm] = useState({ full_name: "", email: "", phone: "", source: "", zone: "" });
+  const [cohort, setCohort] = useState<string>("TODAS");
 
+
+  const cohorts = useMemo(() => {
+    const set = new Set<string>();
+    for (const l of leads ?? []) set.add(l.cohort || "SIN_COHORTE");
+    return Array.from(set).sort();
+  }, [leads]);
 
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
-    const base = (leads ?? []).filter((l) => l.cohort === "LUXIA" || !l.cohort);
+    const base = (leads ?? []).filter(
+      (l) => cohort === "TODAS" || (l.cohort || "SIN_COHORTE") === cohort,
+    );
     if (!term) return base;
     return base.filter((l) =>
       `${l.full_name} ${l.email ?? ""} ${l.phone ?? ""} ${l.zone ?? ""} ${l.source ?? ""}`
         .toLowerCase()
         .includes(term),
     );
-  }, [leads, q]);
+  }, [leads, q, cohort]);
 
   const eventsByLead = useMemo(() => {
     const map = new Map<string, LeadEvent[]>();
@@ -232,25 +236,6 @@ function LeadsPage() {
     }
   }
 
-  async function setNextFollowUp(lead: Lead, value: string) {
-    setBusy(lead.id);
-    try {
-      const next = value ? new Date(`${value}T12:00:00`).toISOString() : null;
-      const { error } = await db()
-        .from("leads")
-        .update({ next_follow_up_at: next })
-        .eq("id", lead.id);
-      if (error) throw error;
-      await logEvent(lead, "lead.next_follow_up_set", lead.next_follow_up_at, next);
-      toast.success(next ? "Próximo contacto programado" : "Próximo contacto eliminado");
-      await qc.invalidateQueries();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "No se pudo programar el contacto");
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function createLead(e: React.FormEvent) {
     e.preventDefault();
     if (!form.full_name.trim()) return;
@@ -296,10 +281,8 @@ function LeadsPage() {
           email: email || null,
           phone: phone || null,
           zone: zone || null,
-          source: source || "Relevamiento inmobiliarias Mar del Plata",
+          source: source || "Inmobiliarias Mar del Plata",
           cohort: "LUXIA",
-          phase: "FASE_0_14" as const,
-          status: "NUEVO" as const,
           assigned_agent: luxia?.id ?? null,
           owner_user: session?.user?.id ?? null,
         };
@@ -360,6 +343,22 @@ function LeadsPage() {
           {filtered.length} lead{filtered.length === 1 ? "" : "s"} en la cohorte
         </span>
       </div>
+
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        {["TODAS", ...cohorts].map((c) => (
+          <Button
+            key={c}
+            size="sm"
+            variant={cohort === c ? "default" : "outline"}
+            className="h-7 px-3 text-[11px]"
+            onClick={() => setCohort(c)}
+          >
+            {c}
+          </Button>
+        ))}
+      </div>
+
+      {!isLoading && !isError ? <LeadDashboard leads={filtered} /> : null}
 
       {creating ? (
         <Panel title="Alta de lead verificado">
@@ -431,7 +430,12 @@ function LeadsPage() {
 
 
 
-      {isLoading ? (
+      {isError ? (
+        <div role="alert" className="space-y-3">
+          <p className="text-sm text-destructive">No se pudieron cargar los leads. Los gráficos no están disponibles.</p>
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>Reintentar</Button>
+        </div>
+      ) : isLoading ? (
         <Empty text="Cargando cohorte…" />
       ) : filtered.length === 0 ? (
         <Empty text="Sin leads cargados. La cohorte se carga con datos verificados; no se muestran valores estimados." />
@@ -479,16 +483,18 @@ function LeadsPage() {
                               <dd className="text-foreground">{lead.source ?? "—"}</dd>
                             </div>
                             <div>
-                              <dt className="label-caps">Último contacto</dt>
-                              <dd className="text-foreground">{fmtDate(lead.last_contact_at)}</dd>
+                              <dt className="label-caps">Prioridad</dt>
+                              <dd className="text-foreground">
+                                {priorityLabel(lead.score)} · {lead.score ?? 0}
+                              </dd>
                             </div>
                             <div>
-                              <dt className="label-caps">Próximo contacto</dt>
-                              <dd className="text-foreground">
-                                {lead.next_follow_up_at
-                                  ? fmtDate(lead.next_follow_up_at)
-                                  : "Sin programar"}
-                              </dd>
+                              <dt className="label-caps">Cohorte</dt>
+                              <dd className="text-foreground">{lead.cohort || "—"}</dd>
+                            </div>
+                            <div>
+                              <dt className="label-caps">Último contacto</dt>
+                              <dd className="text-foreground">{fmtDate(lead.last_contact_at)}</dd>
                             </div>
                           </dl>
 
@@ -514,24 +520,6 @@ function LeadsPage() {
                             ) : null}
                           </div>
 
-                          <div className="mt-3 flex flex-wrap items-center gap-2">
-                            <label className="label-caps" htmlFor={`next-${lead.id}`}>
-                              Programar próximo contacto
-                            </label>
-                            <Input
-                              id={`next-${lead.id}`}
-                              type="date"
-                              className="h-8 w-40 text-xs"
-                              disabled={busy === lead.id}
-                              defaultValue={
-                                lead.next_follow_up_at
-                                  ? new Date(lead.next_follow_up_at).toISOString().slice(0, 10)
-                                  : ""
-                              }
-                              onChange={(e) => setNextFollowUp(lead, e.target.value)}
-                            />
-                          </div>
-
                           <div className="mt-3 flex flex-wrap gap-1.5">
                             {STATUSES.filter((s) => s !== lead.status).map((s) => (
                               <Button
@@ -549,7 +537,7 @@ function LeadsPage() {
 
                           {hist.length > 0 ? (
                             <ul className="mt-3 space-y-1 border-t border-border pt-3 text-[11px] text-muted-foreground">
-                              {hist.slice(0, 6).map((e) => (
+                              {hist.slice(0, 3).map((e) => (
                                 <li key={e.id}>
                                   {fmtDate(e.created_at)} · {e.action}
                                   {e.from_value ? ` · ${e.from_value} → ${e.to_value}` : ""}

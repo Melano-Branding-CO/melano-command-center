@@ -31,6 +31,8 @@ export const Route = createFileRoute("/_authenticated/command")({
         content: "Estado ejecutivo en vivo del sistema autónomo de MELANO INC.",
       },
       { name: "robots", content: "noindex" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: CommandCenter,
@@ -45,12 +47,17 @@ type Task = {
   next_action: string | null;
   success_metric: string | null;
   assigned_agent: string | null;
+  assigned_user: string | null;
+  description: string | null;
   deadline: string | null;
 };
 
 function CommandCenter() {
   const { data: org } = useOrg();
   const { data: agents } = useAgents(org?.id);
+  const { data: aiStatus } = useAiStatus(org?.id);
+  const { data: role } = useMyRole(org?.id);
+  const canOperate = ["CEO", "ADMIN", "OPERATOR"].includes(role ?? "");
   const map = agentMap(agents as Agent[] | undefined);
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -101,7 +108,7 @@ function CommandCenter() {
   }>("metrics", org?.id, { eq: { category: "revenue" }, order: "captured_at", limit: 4 });
 
   async function onRunMeeting() {
-    if (!org?.id) return;
+    if (!org?.id || !aiStatus?.configured) return;
     setBusy(true);
     try {
       const res = await runMeeting({ data: { organizationId: org.id } });
@@ -261,7 +268,43 @@ function CommandCenter() {
           )}
         </Panel>
 
-        <N8nWorkflowsPanel className="lg:col-span-3" />
+        <Panel
+          title="Leads · LUXIA"
+          action={
+            <Link to="/leads" className="text-xs text-muted-foreground hover:text-foreground">
+              Ver cohorte
+            </Link>
+          }
+        >
+          {leadStats.total === 0 ? (
+            <Empty text="Sin leads cargados todavía." />
+          ) : (
+            <>
+              <p className="text-sm">
+                <span className="font-semibold text-foreground">{leadStats.total}</span>{" "}
+                <span className="text-muted-foreground">leads en la cohorte</span>
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {Array.from(leadStats.byStatus.entries()).map(([status, count]) => (
+                  <span
+                    key={status}
+                    className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
+                  >
+                    {status} · {count}
+                  </span>
+                ))}
+              </div>
+              <ul className="mt-3 space-y-1.5 border-t border-border pt-3 text-sm">
+                {leadStats.recientes.map((l) => (
+                  <li key={l.id} className="flex items-center justify-between gap-2">
+                    <span className="truncate text-foreground">{l.full_name}</span>
+                    <span className="text-xs text-muted-foreground">{l.zone ?? "—"}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Panel>
 
         <McpPanel className="lg:col-span-3" />
 
